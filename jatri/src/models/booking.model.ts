@@ -26,7 +26,8 @@ export type PaymentStatus =
   | "pending"
   | "paid"
   | "cash"
-  | "failed";
+  | "failed"
+  | "refunded";
 
 export type SettlementStatus = "pending" | "success" | "failed";
 
@@ -120,6 +121,8 @@ export interface IBooking extends Document {
   matchingPolicyVersion?: string;
   candidateDrivers: Types.ObjectId[];
   currentDriverIndex: number;
+  dispatchSearchStartedAt?: Date;
+  dispatchAttemptStartedAt?: Date;
   isPanicActive?: boolean;
   panicActivatedAt?: Date;
   shareToken?: string;
@@ -381,6 +384,8 @@ partnerAmount: {
       type: Number,
       default: 0,
     },
+    dispatchSearchStartedAt: Date,
+    dispatchAttemptStartedAt: Date,
     isPanicActive: {
       type: Boolean,
       default: false,

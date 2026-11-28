@@ -48,7 +48,13 @@ export async function GET() {
         { driver: null, "candidateDrivers.0": { $exists: false } },
       ],
       status: { $in: ["requested", "searching_driver"] },
-      createdAt: { $gte: fiveMinutesAgo },
+      cancelledDriverIds: { $ne: driver._id },
+      $and: [{
+        $or: [
+          { dispatchSearchStartedAt: { $gte: fiveMinutesAgo } },
+          { dispatchSearchStartedAt: null, createdAt: { $gte: fiveMinutesAgo } },
+        ],
+      }],
     })
       .select(dispatchOfferProjection)
       .sort({ createdAt: -1 })

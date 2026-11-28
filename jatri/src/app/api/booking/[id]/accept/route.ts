@@ -33,7 +33,7 @@ export async function POST(
   const actorRole = userRole === "admin" ? "admin" : "driver";
   const actorId = session.user.id;
 
-  const existingBooking = await Booking.findById(id).select("paymentStatus fare pickupOtp driver status candidateDrivers user driverPreference");
+  const existingBooking = await Booking.findById(id).select("paymentStatus fare pickupOtp driver status candidateDrivers cancelledDriverIds currentDriverIndex updatedAt user driverPreference");
   if (!existingBooking) {
     return NextResponse.json({ message: "Booking not found" }, { status: 404 });
   }
@@ -43,7 +43,7 @@ export async function POST(
     actorId &&
     existingBooking.driver &&
     existingBooking.driver.toString() === actorId.toString() &&
-    ["driver_assigned", "awaiting_payment", "confirmed", "driver_arriving"].includes(existingBooking.status)
+    ["driver_assigned", "awaiting_payment", "confirmed", "driver_arriving", "driver_arrived"].includes(existingBooking.status)
   ) {
     return NextResponse.json({
       success: true,
@@ -53,10 +53,17 @@ export async function POST(
     });
   }
 
+  if (!["requested", "searching_driver", "scheduled"].includes(existingBooking.status)) {
+    return NextResponse.json({ message: "This ride is no longer available to accept." }, { status: 409 });
+  }
+
   // 1.5. Candidate Driver Verification: Ensure this driver was offered/dispatched this ride
   if (actorRole === "driver" && actorId) {
     const candidates: string[] = (existingBooking.candidateDrivers || []).map((c: any) => c.toString());
-    if (candidates.length > 0 && !candidates.includes(actorId.toString())) {
+    const excluded = (existingBooking.cancelledDriverIds || []).map(String);
+    const previouslyOffered = candidates.includes(actorId) || existingBooking.driver?.toString() === actorId
+      || (!existingBooking.driver && candidates.length === 0);
+    if (excluded.includes(actorId) || !previouslyOffered) {
       return NextResponse.json(
         {
           message: "You are not an eligible candidate for this ride request.",
@@ -183,6 +190,7 @@ export async function POST(
     driver: actorId || undefined,
     vehicle: driverVehicleId || undefined,
     driverMobileNumber: driverPhone || "",
+    isAutoRematching: false,
     acceptedAt: now,
     paymentDeadline: new Date(Date.now() + 5 * 60 * 1000),
     estimatedDropoffTime: new Date(Date.now() + duration * 60 * 1000),
@@ -198,6 +206,7 @@ export async function POST(
     targetStatus,
     actorId,
     actorRole,
+    expectedOffer: existingBooking,
     payload,
   });
 

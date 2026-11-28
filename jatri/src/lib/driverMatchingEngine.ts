@@ -10,7 +10,8 @@ import Booking, { IBooking } from "@/models/booking.model";
 import Wallet from "@/models/wallet.model";
 import { haversineDistance } from "@/lib/routeUtils";
 import { validateServiceArea } from "@/lib/serviceArea";
-import { transitionBookingState } from "@/lib/bookingStateMachine";
+import { DISPATCH_ATTEMPT_MS, DISPATCH_SEARCH_MS, dispatchSearchStartedAt, dispatchSnapshotFilter, transitionBookingState } from "@/lib/bookingStateMachine";
+import { withoutRiderSecrets } from "@/lib/bookingPrivacy";
 import { emitSocketEvent } from "@/lib/socketServerEmit";
 import { evaluateSafetyMatch, isDriverVerifiedWoman, DriverPreference, DriverPassengerPolicy } from "@/lib/safetyMatching";
 
@@ -42,6 +43,7 @@ export interface EscalationResult {
   nextDriverId?: Types.ObjectId;
   message: string;
   candidatesExhausted?: boolean;
+  retryable?: boolean;
 }
 
 /**
@@ -425,154 +427,142 @@ export async function findEligibleCandidates(options: {
  */
 export async function escalateToNextCandidate(
   bookingId: string | Types.ObjectId,
-  reason: "timeout" | "rejected" | "cancelled" = "timeout"
+  reason: "timeout" | "rejected" | "cancelled" = "timeout",
+  actor?: { role: "user" | "driver"; id: string; dispatchAttemptDeadline?: number },
 ): Promise<EscalationResult> {
   const booking = await Booking.findById(bookingId);
   if (!booking) {
-    return {
-      success: false,
-      status: "not_found",
-      currentDriverIndex: 0,
-      message: "Booking not found.",
-    };
-  }
-
-  if (booking.status !== "requested" && booking.status !== "searching_driver") {
-    return {
-      success: false,
-      status: booking.status,
-      currentDriverIndex: booking.currentDriverIndex || 0,
-      message: `Booking is in state '${booking.status}' and cannot be escalated.`,
-    };
-  }
-
-  // Record current driver into cancelled/rejected list
-  if (booking.driver) {
-    booking.cancelledDriverIds = booking.cancelledDriverIds || [];
-    if (!booking.cancelledDriverIds.some((id: any) => id.toString() === booking.driver.toString())) {
-      booking.cancelledDriverIds.push(booking.driver);
-    }
+    return { success: false, status: "not_found", currentDriverIndex: 0, message: "Booking not found." };
   }
 
   const currentIndex = booking.currentDriverIndex || 0;
-  const nextIndex = currentIndex + 1;
-  const candidates = booking.candidateDrivers || [];
-
-  if (nextIndex < candidates.length) {
-    const nextDriverId = candidates[nextIndex];
-    const nextDriver = await User.findById(nextDriverId).select("name mobileNumber isOnline");
-
-    // Verify candidate driver is still online and eligible
-    if (nextDriver && nextDriver.isOnline) {
-      // Optimistic concurrency lock: only advance if booking is still searching and currentDriverIndex matches
-      const updatedBooking = await Booking.findOneAndUpdate(
-        {
-          _id: booking._id,
-          status: { $in: ["requested", "searching_driver"] },
-          currentDriverIndex: currentIndex,
-        },
-        {
-          $set: {
-            driver: nextDriver._id,
-            driverMobileNumber: nextDriver.mobileNumber || "",
-            currentDriverIndex: nextIndex,
-          },
-          ...(booking.driver
-            ? { $addToSet: { cancelledDriverIds: booking.driver } }
-            : {}),
-        },
-        { new: true }
-      );
-
-      if (!updatedBooking) {
-        return {
-          success: false,
-          status: booking.status,
-          currentDriverIndex: currentIndex,
-          message: "Concurrent escalation or state change in progress.",
-        };
-      }
-
-      // Dispatch real-time WebSocket notification to candidate driver
-      try {
-        await emitSocketEvent({
-          userId: nextDriver._id.toString(),
-          event: "new-booking",
-          data: updatedBooking,
-        });
-      } catch (err) {
-        console.warn("Socket notification error on dispatch escalation:", err);
-      }
-
-      return {
-        success: true,
-        status: updatedBooking.status,
-        currentDriverIndex: nextIndex,
-        nextDriverId: nextDriver._id,
-        message: `Escalated to candidate driver index ${nextIndex}.`,
-      };
-    }
+  const currentDriverId = booking.driver?.toString();
+  const candidates: Types.ObjectId[] = booking.candidateDrivers || [];
+  const excludedIds = new Set<string>((booking.cancelledDriverIds || []).map(String));
+  const unavailable = (message: string): EscalationResult => ({
+    success: false, status: booking.status, currentDriverIndex: currentIndex, message,
+  });
+  if (
+    (actor?.role === "user" && booking.user.toString() !== actor.id) ||
+    (actor?.role === "driver" && currentDriverId !== actor.id &&
+      !candidates.some((candidate) => String(candidate) === actor.id))
+  ) {
+    return { ...unavailable("You cannot manage this offer."), status: "forbidden" };
+  }
+  if (booking.status !== "requested" && booking.status !== "searching_driver") {
+    return unavailable("This offer is no longer open.");
   }
 
-  // Candidates exhausted: Check search elapsed window (90s)
-  const createdAtMs = booking.createdAt ? new Date(booking.createdAt).getTime() : Date.now();
-  const elapsedSeconds = (Date.now() - createdAtMs) / 1000;
+  const searchStartedAt = dispatchSearchStartedAt(booking);
+  const searchDeadline = searchStartedAt + DISPATCH_SEARCH_MS;
+  const attemptStartedAt = booking.dispatchAttemptStartedAt?.getTime() || searchStartedAt;
+  const attemptDeadline = Math.min(searchDeadline, attemptStartedAt + DISPATCH_ATTEMPT_MS);
+  if (reason === "timeout" && (
+    Date.now() < attemptDeadline ||
+    (actor?.dispatchAttemptDeadline != null && actor.dispatchAttemptDeadline !== attemptDeadline)
+  )) {
+    return unavailable("This dispatch attempt has not timed out.");
+  }
 
-  if (elapsedSeconds < 90 && booking.pickupLocation?.coordinates) {
-    const [pLng, pLat] = booking.pickupLocation.coordinates;
-    const vehicleType = booking.fareBreakdown?.vehicleType || "car";
+  const filter = { _id: booking._id, ...dispatchSnapshotFilter(booking) };
+  const changed = async (message: string): Promise<EscalationResult> => {
+    const latest = await Booking.findById(booking._id);
+    const retryable = latest?.status === booking.status &&
+      latest?.driver?.toString() === currentDriverId &&
+      (latest.currentDriverIndex || 0) === currentIndex &&
+      (latest.dispatchAttemptStartedAt?.getTime() || dispatchSearchStartedAt(latest)) === attemptStartedAt;
+    return {
+      success: false, status: latest?.status || "not_found",
+      currentDriverIndex: latest?.currentDriverIndex || 0, message, retryable,
+    };
+  };
+  if (actor?.role === "driver" && currentDriverId !== actor.id) {
+    // An offer was also sent to this candidate. Declining it must not replace someone else's driver.
+    const result = await Booking.findOneAndUpdate(
+      filter, { $addToSet: { cancelledDriverIds: actor.id } }, { new: true },
+    );
+    if (!result) return changed("This offer changed while it was being declined.");
+    return { success: true, status: result.status, currentDriverIndex: currentIndex, message: "Offer declined." };
+  }
 
-    // Re-sweep nearby drivers
-    const freshSweep = await findEligibleCandidates({
-      pickupLng: pLng,
-      pickupLat: pLat,
-      vehicleType,
-      maxRadiusKm: 12,
-      excludeDriverIds: booking.cancelledDriverIds || [],
+  if (currentDriverId) excludedIds.add(currentDriverId);
+  const addPreviousDriver = booking.driver ? { $addToSet: { cancelledDriverIds: booking.driver } } : {};
+  const dispatch = async (
+    driverId: Types.ObjectId, driverMobileNumber: string, index: number,
+    extra: { candidateDrivers?: Types.ObjectId[]; vehicle?: Types.ObjectId } = {},
+  ): Promise<EscalationResult> => {
+    const updated = await Booking.findOneAndUpdate(
+      filter,
+      {
+        $set: {
+          ...extra,
+          driver: driverId,
+          driverMobileNumber,
+          currentDriverIndex: index,
+          dispatchAttemptStartedAt: new Date(),
+        },
+        ...addPreviousDriver,
+      },
+      { new: true },
+    );
+    if (!updated) return changed("This offer changed while it was being dispatched.");
+    await emitSocketEvent({
+      userId: String(driverId),
+      event: "new-booking",
+      data: withoutRiderSecrets(updated),
     });
+    return {
+      success: true,
+      status: updated.status,
+      currentDriverIndex: index,
+      nextDriverId: driverId,
+      message: "Offered the ride to the next available driver.",
+    };
+  };
 
-    if (freshSweep.candidates.length > 0) {
-      const newCandidateIds = freshSweep.candidates.map((c) => c.driverId);
-      booking.candidateDrivers = [...(booking.candidateDrivers || []), ...newCandidateIds];
-      const newDriver = freshSweep.candidates[0];
-
-      booking.driver = newDriver.driverId;
-      booking.driverMobileNumber = newDriver.driverMobile;
-      booking.currentDriverIndex = booking.candidateDrivers.length - freshSweep.candidates.length;
-      await booking.save();
-
-      try {
-        await emitSocketEvent({
-          userId: newDriver.driverId.toString(),
-          event: "new-booking",
-          data: booking,
-        });
-      } catch (err) {
-        console.warn("Socket notification error on fresh candidate sweep:", err);
+  if (Date.now() < searchDeadline) {
+    for (let index = currentIndex + 1; index < candidates.length; index += 1) {
+      if (excludedIds.has(String(candidates[index]))) continue;
+      const nextDriver = await User.findById(candidates[index]).select("mobileNumber isOnline");
+      if (nextDriver?.isOnline) {
+        return dispatch(nextDriver._id, nextDriver.mobileNumber || "", index);
       }
+    }
 
-      return {
-        success: true,
-        status: booking.status,
-        currentDriverIndex: booking.currentDriverIndex,
-        nextDriverId: newDriver.driverId,
-        message: "Found new candidate drivers on proximity sweep.",
-      };
+    if (booking.pickupLocation?.coordinates) {
+      const [pickupLng, pickupLat] = booking.pickupLocation.coordinates;
+      const freshSweep = await findEligibleCandidates({
+        pickupLng,
+        pickupLat,
+        vehicleType: booking.fareBreakdown?.vehicleType || "car",
+        maxRadiusKm: 12,
+        excludeDriverIds: [...excludedIds, ...candidates.map(String)],
+        driverPreference: booking.driverPreference || "any",
+        passengerId: booking.user,
+      });
+      const replacement = freshSweep.candidates[0];
+      if (replacement) {
+        return dispatch(replacement.driverId, replacement.driverMobile, candidates.length, {
+          candidateDrivers: [...candidates, ...freshSweep.candidates.map((candidate) => candidate.driverId)],
+          vehicle: replacement.vehicleId,
+        });
+      }
     }
   }
 
-  // Transition to no_drivers_available via State Machine
-  await transitionBookingState({
+  const terminal = await transitionBookingState({
     bookingId: booking._id,
     targetStatus: "no_drivers_available",
     actorRole: "system",
+    expectedOffer: booking,
   });
+  if (!terminal.success) return changed("This offer changed while dispatch was being closed.");
 
   return {
-    success: false,
-    status: "no_drivers_available",
-    currentDriverIndex: nextIndex,
+    success: reason === "rejected",
+    status: terminal.currentStatus,
+    currentDriverIndex: currentIndex,
     candidatesExhausted: true,
-    message: "No drivers available within operational range.",
+    message: "No other drivers are available.",
   };
 }

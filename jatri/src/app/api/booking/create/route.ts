@@ -9,6 +9,7 @@ import { calculateCommissionSplit } from "@/lib/commission";
 import { sendPushToUser } from "@/lib/webPush";
 import { findEligibleCandidates } from "@/lib/driverMatchingEngine";
 import { idempotency } from "@/lib/idempotency";
+import { ACTIVE_BOOKING_STATUSES, SEARCHING_BOOKING_STATUSES, STALE_SEARCH_MS, dispatchSearchStartedAt, transitionBookingState } from "@/lib/bookingStateMachine";
 import { getRequestId } from "@/lib/apiResponse";
 import { generateSecureOtp } from "@/lib/cryptoOtp";
 import { emitSocketEvent } from "@/lib/socketServerEmit";
@@ -161,36 +162,42 @@ export async function POST(req: Request) {
       return priceChanged(quote);
     }
 
-    // Prevent duplicate active booking for instant rides
+    // Reuse an active instant booking. Only an old, still-searching request may expire.
     if (!isScheduled) {
       const existing = await Booking.findOne({
         user: session.user.id,
-        status: {
-          $in: ["requested", "searching_driver", "awaiting_payment", "confirmed", "started", "auto_rematching"],
-        },
+        status: { $in: ACTIVE_BOOKING_STATUSES },
         isScheduled: { $ne: true },
       }).sort({ createdAt: -1 });
 
       if (existing) {
-        const ageMs = existing.createdAt ? Date.now() - new Date(existing.createdAt).getTime() : 0;
-        const isStale = ageMs > 2 * 60 * 1000;
-        const isSearchingWithoutDriver = ["requested", "searching_driver", "auto_rematching"].includes(existing.status);
-
-        // If the existing booking was an unaccepted search request or is older than 2 minutes,
-        // expire it so the user's fresh ride request (with their chosen fleet and fare) can be fulfilled.
-        if (isStale || isSearchingWithoutDriver) {
-          existing.status = "expired";
-          await existing.save();
+        const staleSearch = SEARCHING_BOOKING_STATUSES.includes(existing.status)
+          && Date.now() - dispatchSearchStartedAt(existing) > STALE_SEARCH_MS;
+        if (staleSearch) {
+          const expired = await transitionBookingState({
+            bookingId: existing._id,
+            targetStatus: "expired",
+            actorRole: "system",
+            expectedOffer: existing,
+          });
+          if (!expired.success) {
+            return NextResponse.json({
+              success: false,
+              code: "BOOKING_CHANGED",
+              bookingId: existing._id,
+              message: "Your existing request just changed. Check its status before trying again.",
+            }, { status: 409 });
+          }
         } else {
-          const populatedExisting = await Booking.findById(existing._id)
-            .populate("vehicle", "number vehicleModel type")
-            .populate("driver", "name phone profilePhoto rating totalRides")
-            .lean();
-
+          // Populate the already-read snapshot rather than returning another booking.
+          await existing.populate([
+            { path: "vehicle", select: "number vehicleModel type" },
+            { path: "driver", select: "name phone profilePhoto rating totalRides" },
+          ]);
           return NextResponse.json({
             success: true,
             alreadyActive: true,
-            booking: populatedExisting || existing,
+            booking: existing,
             message: "Active ride restored",
           });
         }

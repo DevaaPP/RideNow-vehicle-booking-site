@@ -13,13 +13,14 @@ import {
 } from "lucide-react";
 import { FlowSteps, bookingSteps } from "@/shared/components/FlowSteps";
 import { OptionalDetails } from "@/shared/components/OptionalDetails";
-import { useState, useEffect, useMemo } from "react";
+import { useCallback, useRef, useState, useEffect, useMemo } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { useSelector } from "react-redux";
 import { RootState } from "@/redux/store";
 import useGetMe from "@/shared/hooks/useGetMe";
 import AuthModal from "@/features/auth/components/AuthModal";
 import { getSocket, joinBookingRoom, leaveBookingRoom } from "@/lib/socket";
+import { checkoutDispatchAttempt, checkoutStatusFromBooking, isCheckoutEventForRide, isTerminalCheckoutStatus, reduceCheckoutStatus, type CheckoutStatus as Status } from "@/lib/checkoutBookingStatus";
 import type { IFareBreakdown } from "@/lib/fareEngine";
 import type { BookingFareQuote } from "@/lib/farePolicy";
 import GroupRideCard from "@/features/booking/components/GroupRideCard";
@@ -41,11 +42,6 @@ const VEHICLE_ICONS: Record<string, any> = {
   loading: Truck,
   truck: Truck,
 };
-
-type Status =
-  | "idle" | "requested" | "awaiting_payment"
-  | "rejected" | "expired" | "cancelled"
-  | "payment" | "confirmed" | "auto_rematching";
 
 export default function CheckoutContent() {
   const router = useRouter();
@@ -119,7 +115,52 @@ export default function CheckoutContent() {
   const [paymentMethod, setPaymentMethod] = useState<"cash" | "online" | "wallet" | null>(null);
   const [useWallet,     setUseWallet]     = useState<boolean>(false);
   const [walletBalance, setWalletBalance] = useState<number | null>(null);
-  const [countdown,     setCountdown]     = useState(60);
+  const [countdown, setCountdown] = useState(45);
+  const [dispatchAttempt, setDispatchAttempt] = useState<{ key: string; end: number; serverDeadline?: number } | null>(null);
+  const currentBooking = useRef<string | null>(null);
+  const currentStatus = useRef<Status>("idle");
+  const createPending = useRef(false);
+  const cancellationPending = useRef(false);
+  const restoreAllowed = useRef(true);
+  const requestKey = useRef<{ signature: string; key: string } | null>(null);
+  const refreshCheckout = useRef<(() => void) | null>(null);
+  const timeoutsSent = useRef(new Set<string>());
+
+  const applyStatus = useCallback((next: Status) => {
+    const resolved = reduceCheckoutStatus(currentStatus.current, next);
+    currentStatus.current = resolved;
+    setStatus(resolved);
+  }, []);
+
+  const attachBooking = useCallback((id: string, rawStatus: unknown) => {
+    currentBooking.current = id;
+    restoreAllowed.current = false;
+    setBookingId(id);
+    const initial = checkoutStatusFromBooking(rawStatus);
+    if (initial) applyStatus(initial);
+  }, [applyStatus]);
+
+  function startAnotherBooking() {
+    currentBooking.current = null;
+    currentStatus.current = "idle";
+    restoreAllowed.current = false;
+    requestKey.current = null;
+    timeoutsSent.current.clear();
+    setBookingId(null);
+    setStatus("idle");
+    setPaymentMethod(null);
+    setPaymentUncertain(false);
+    setUseWallet(false);
+    setBookingBreakdown(null);
+    setIsGroupRide(false);
+    setGroupInviteCode(null);
+    setGroupMembers([]);
+    setInviteName("");
+    setInviteEmail("");
+    setActionError("");
+    setDispatchAttempt(null);
+    setCountdown(45);
+  }
   const [bookingBreakdown, setBookingBreakdown] = useState<IFareBreakdown | null>(null);
   const [distanceKm,    setDistanceKm]    = useState<number | null>(null);
 
@@ -298,7 +339,7 @@ export default function CheckoutContent() {
     overridePreference?: DriverPreference;
     overrideRadius?: number;
   }) => {
-    if (loading) return;
+    if (loading || createPending.current || currentBooking.current) return;
     setBookingError(null);
 
     const activePreference = overrideOptions?.overridePreference || driverPreference;
@@ -330,11 +371,15 @@ export default function CheckoutContent() {
 
     if (!activeQuote) return;
 
+    createPending.current = true;
+    restoreAllowed.current = false;
+    const signature = JSON.stringify([quoteRouteKey, isScheduled, scheduledPickupTime, activePreference, activeRadius, isFamilyRide, familyMemberDetails, cargoDetails, activeQuote.breakdown.totalFare]);
     try {
+      if (requestKey.current?.signature !== signature) requestKey.current = { signature, key: window.crypto.randomUUID() };
       setLoading(true);
       const res = await fetch("/api/booking/create", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "Idempotency-Key": requestKey.current.key },
         body: JSON.stringify({
           pickup,
           drop,
@@ -413,13 +458,18 @@ export default function CheckoutContent() {
         return;
       }
 
-      // Success: clear draft
-      try {
-        sessionStorage.removeItem("ridenow_booking_draft");
-        localStorage.removeItem("ridenow_booking_draft");
-      } catch (e) {}
+      if (typeof data.booking?._id !== "string" || !checkoutStatusFromBooking(data.booking.status)) {
+        setBookingError("We couldn’t confirm this booking. Check Your trips before starting another request.");
+        return;
+      }
+      if (!data.alreadyActive) {
+        try {
+          sessionStorage.removeItem("ridenow_booking_draft");
+          localStorage.removeItem("ridenow_booking_draft");
+        } catch {}
+      }
 
-      setBookingId(data.booking._id);
+      attachBooking(data.booking._id, data.booking.status);
       setFare(data.booking.fare);
       if (data.booking.fareBreakdown) setBookingBreakdown(data.booking.fareBreakdown);
       const createdType = data.booking.fareBreakdown?.vehicleType || data.booking.vehicle?.type || vehicle;
@@ -427,19 +477,23 @@ export default function CheckoutContent() {
       if (data.booking.pickupAddress) setPickup(data.booking.pickupAddress);
       if (data.booking.dropAddress) setDrop(data.booking.dropAddress);
 
-      if (isScheduled) {
-        window.location.href = `/ride/${data.booking._id}`;
-      } else {
-        setStatus("requested");
-        setCountdown(45);
+      if (data.booking.status === "scheduled") {
+        router.replace(`/ride/${data.booking._id}`);
       }
     } catch (err: any) {
       console.error("Booking creation error:", err);
-      setBookingError(err.message || "Network error. Please try again.");
+      setBookingError("We couldn’t confirm the request. Your details are still here. Try again to check the same request.");
     } finally {
+      createPending.current = false;
       setLoading(false);
     }
   };
+
+  function verifyTripAfterPayment() {
+    setPaymentUncertain(true);
+    setActionError("Checking your trip confirmation. Don’t pay again until the status is clear.");
+    refreshCheckout.current?.();
+  }
 
   /* ── PAYMENT CONFIRM ── */
   const handlePaymentConfirm = async () => {
@@ -465,8 +519,7 @@ export default function CheckoutContent() {
         const data = await res.json();
 
         if (data.success || data.alreadyConfirmed) {
-          setStatus("confirmed");
-          window.location.href = `/ride/${bookingId}`;
+          verifyTripAfterPayment();
           return;
         } else if (data.insufficientBalance) {
           setActionError("Your wallet balance is too low. Turn off wallet payment and choose Cash or Online.");
@@ -491,8 +544,7 @@ export default function CheckoutContent() {
         const data = await res.json();
 
         if (data.success || data.alreadyConfirmed) {
-          setStatus("confirmed");
-          window.location.href = `/ride/${bookingId}`;
+          verifyTripAfterPayment();
         } else {
           setActionError("Cash payment could not be confirmed. You can try again.");
         }
@@ -556,8 +608,8 @@ export default function CheckoutContent() {
             const verifyData = await verify.json();
 
             if (verifyData.success || verifyData.alreadyConfirmed) {
-              setStatus("confirmed");
-              window.location.href = `/ride/${bookingId}`;
+              verifyTripAfterPayment();
+              setLoading(false);
             } else {
               setPaymentUncertain(true);
               setActionError("We couldn’t verify the payment. Check your trip before paying again.");
@@ -590,7 +642,8 @@ export default function CheckoutContent() {
 
   /* ── CANCEL ── */
   const handleCancelBooking = async () => {
-    if (!bookingId || cancelling) return;
+    if (!bookingId || cancellationPending.current) return;
+    cancellationPending.current = true;
     setActionError("");
     setCancelling(true);
     try {
@@ -600,169 +653,184 @@ export default function CheckoutContent() {
         setActionError("The trip was not cancelled here. Check the current trip status before trying again.");
         return;
       }
-      setStatus("cancelled");
+      if (currentBooking.current === bookingId) {
+        if (data.settlementConfirmed === false) {
+          setActionError("Your trip was cancelled. The fare or refund could not be confirmed. Keep this trip reference and check your wallet.");
+        }
+        applyStatus("cancelled");
+      }
     } catch {
       setActionError("We couldn’t confirm cancellation. Check your trip status before trying again.");
     } finally {
+      cancellationPending.current = false;
       setCancelling(false);
     }
   };
 
-  /* ── SOCKET ── */
+  // One bootstrap only. A response from /my-active never takes over a booking
+  // already created or restored by this page and never revives a terminal view.
+  const userId = userData?._id ? String(userData._id) : "";
   useEffect(() => {
-    if (!bookingId) return;
-    const currentUid = userData?._id ? String(userData._id) : undefined;
-    const socket = getSocket(currentUid ? { userId: currentUid } : undefined);
-    joinBookingRoom(bookingId);
+    if (!userId || !restoreAllowed.current || currentBooking.current) return;
+    const abort = new AbortController();
+    void fetch("/api/booking/my-active", { signal: abort.signal, cache: "no-store" })
+      .then(async (response) => response.ok ? (await response.json()).booking : null)
+      .then((booking) => {
+        if (abort.signal.aborted || !restoreAllowed.current || currentBooking.current || createPending.current) return;
+        restoreAllowed.current = false;
+        const phase = checkoutStatusFromBooking(booking?.status);
+        if ((phase !== "awaiting_payment" && phase !== "confirmed") || typeof booking?._id !== "string") return;
+        attachBooking(booking._id, booking.status);
+        setFare(booking.fare);
+        setPickup(booking.pickupAddress);
+        setDrop(booking.dropAddress);
+        if (booking.fareBreakdown) setBookingBreakdown(booking.fareBreakdown);
+        const resolvedType = booking.fareBreakdown?.vehicleType || booking.vehicle?.type;
+        if (resolvedType) setVehicle(resolvedType);
+      })
+      .catch(() => {});
+    return () => abort.abort();
+  }, [userId, attachBooking]);
 
-    const onConnect = () => {
-      // Re-fetch authoritative status on reconnect to catch missed events
-      fetch(`/api/booking/${bookingId}/status`)
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) => {
-          if (data?.status) {
-            handleUpdate({ status: data.status });
-          }
-        })
-        .catch(() => {});
-    };
-    socket.on("connect", onConnect);
-
-    const handleUpdate = (data: any) => {
-      if (data.status === "awaiting_payment") {
-        setStatus((prev) => (prev === "payment" || prev === "confirmed" ? prev : "awaiting_payment"));
-      }
-      if (data.status === "rejected")         setStatus("rejected");
-      if (["confirmed", "driver_assigned", "driver_arriving", "driver_arrived", "started", "ride_started", "ride_in_progress"].includes(data.status)) {
-        setStatus("confirmed");
-      }
-      if (data.status === "auto_rematching")  setStatus("auto_rematching");
-      if (data.status === "requested") {
-        setStatus("requested");
-        setCountdown(45); // Reset timer for next driver
-      }
-    };
-
-    const handleRematchStarted = () => setStatus("auto_rematching");
-    const handleRematchSearching = () => setStatus("auto_rematching");
-    const handleRematchSuccess = () => {
-      setStatus("requested");
-      setCountdown(45);
-    };
-
-    socket.on("booking-updated", handleUpdate);
-    socket.on("booking-status-update", handleUpdate);
-    socket.on("auto-rematch-started", handleRematchStarted);
-    socket.on("auto-rematch-searching", handleRematchSearching);
-    socket.on("auto-rematch-success", handleRematchSuccess);
-
-    return () => {
-      leaveBookingRoom(bookingId);
-      socket.off("connect", onConnect);
-      socket.off("booking-updated", handleUpdate);
-      socket.off("booking-status-update", handleUpdate);
-      socket.off("auto-rematch-started", handleRematchStarted);
-      socket.off("auto-rematch-searching", handleRematchSearching);
-      socket.off("auto-rematch-success", handleRematchSuccess);
-    };
-  }, [bookingId, userData?._id]);
-
-  /* ── COUNTDOWN TIMER ── */
+  const watchBooking = bookingId && !isTerminalCheckoutStatus(status);
   useEffect(() => {
-    if (status !== "requested" || !bookingId) return;
+    if (!bookingId || !watchBooking) return;
+    const id = bookingId;
+    const abort = new AbortController();
+    let pending = false;
+    let repeat = false;
+    let lastUpdated = 0;
+    let refreshAfter: ReturnType<typeof setTimeout> | undefined;
 
-    const interval = setInterval(() => {
-      setCountdown((prev) => {
-        if (prev <= 1) {
-          fetch(`/api/booking/${bookingId}/timeout`, { method: "POST" })
-            .catch(err => console.error("Timeout trigger error:", err));
-          return 60;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => clearInterval(interval);
-  }, [status, bookingId]);
-
-  /* ── RESTORE & BACKGROUND POLLING FALLBACK ── */
-  useEffect(() => {
-    const checkActiveBooking = async () => {
+    async function refresh() {
+      if (abort.signal.aborted || currentBooking.current !== id || isTerminalCheckoutStatus(currentStatus.current)) return;
+      if (pending) { repeat = true; return; }
+      pending = true;
+      const request = new AbortController();
+      const cancelRequest = () => request.abort();
+      abort.signal.addEventListener("abort", cancelRequest, { once: true });
+      const deadlineTimer = setTimeout(cancelRequest, 8_000);
       try {
-        const res  = await fetch("/api/booking/my-active");
-        const data = await res.json();
-        if (data.booking) {
-          // If the page is in 'idle' mode and user hasn't initiated a booking on this draft,
-          // only take over if the booking is actively confirmed, started, or awaiting payment.
-          // Don't hijack a fresh user draft with an unconfirmed pending search from an old session.
-          if (status === "idle" && !bookingId && ["requested", "searching_driver", "auto_rematching"].includes(data.booking.status)) {
-            return;
-          }
-
-          setBookingId(data.booking._id);
-          setFare(data.booking.fare);
-          setPickup(data.booking.pickupAddress);
-          setDrop(data.booking.dropAddress);
-          if (data.booking.fareBreakdown) {
-            setBookingBreakdown(data.booking.fareBreakdown);
-          }
-          const resolvedType = data.booking.fareBreakdown?.vehicleType || data.booking.vehicle?.type;
-          if (resolvedType) {
-            setVehicle(resolvedType);
-          }
-          // If server state is awaiting_payment but local state is already payment or confirmed, do not revert
-          if (data.booking.status === "awaiting_payment") {
-            setStatus((prev) => (prev === "payment" || prev === "confirmed" ? prev : "awaiting_payment"));
-            return;
-          }
-          if (["confirmed", "driver_assigned", "driver_arriving", "driver_arrived", "started", "ride_started", "ride_in_progress"].includes(data.booking.status)) {
-            setStatus("confirmed");
-            window.location.href = `/ride/${data.booking._id}`;
-            return;
-          }
-          setStatus(data.booking.status);
+        const response = await fetch(`/api/booking/${encodeURIComponent(id)}/status`, { cache: "no-store", signal: request.signal });
+        if (!response.ok || abort.signal.aborted || currentBooking.current !== id) return;
+        const data = await response.json();
+        if (abort.signal.aborted || currentBooking.current !== id || isTerminalCheckoutStatus(currentStatus.current)) return;
+        const stamp = Date.parse(data.updatedAt || "");
+        if (Number.isFinite(stamp) && stamp < lastUpdated) return;
+        const phase = checkoutStatusFromBooking(data.status);
+        if (!phase) return;
+        if (isTerminalCheckoutStatus(phase)) {
+          setActionError((message) => message.startsWith("Checking your trip confirmation")
+            ? "This trip ended before confirmation. Check Your trips before making another payment."
+            : message);
         }
-      } catch (err) {
-        console.error("Failed to check active booking:", err);
+        if (Number.isFinite(stamp)) lastUpdated = stamp;
+        if (typeof data.fare === "number") setFare(data.fare);
+        if (phase === "requested") {
+          const deadline = typeof data.dispatchAttemptDeadline === "number" ? data.dispatchAttemptDeadline : NaN;
+          const key = checkoutDispatchAttempt(data) + (Number.isFinite(deadline) ? `:${deadline}` : "");
+          const serverNow = typeof data.timestamp === "number" && Number.isFinite(data.timestamp) ? data.timestamp : Date.now();
+          const delay = Number.isFinite(deadline) ? Math.max(0, deadline - serverNow) + 300 : 45_000;
+          setDispatchAttempt((previous) => previous?.key === key ? previous : { key, end: Date.now() + delay, serverDeadline: Number.isFinite(deadline) ? deadline : undefined });
+        } else {
+          setDispatchAttempt(null);
+        }
+        applyStatus(phase);
+      } catch {
+        // Leave the existing state visible and retry the same booking.
+      } finally {
+        clearTimeout(deadlineTimer);
+        abort.signal.removeEventListener("abort", cancelRequest);
+        pending = false;
+        if (repeat && !abort.signal.aborted) {
+          repeat = false;
+          refreshAfter = setTimeout(refresh, 150);
+        }
       }
-    };
-
-    checkActiveBooking();
-
-    // Adaptive poll interval: slower during payment (2500ms) to avoid race conditions,
-    // faster during driver search (1500ms) for snappy UX.
-    // "confirmed" and terminal statuses don't need aggressive polling — socket handles them.
-    const intervalMs =
-      status === "payment" ? 2500 :
-      status === "requested" || status === "awaiting_payment" ? 1500 :
-      status === "auto_rematching" ? 2000 :
-      5000; // idle / confirmed fallback heartbeat
-
-    const interval = setInterval(() => {
-      if (status === "requested" || status === "awaiting_payment" || status === "payment" || status === "auto_rematching") {
-        checkActiveBooking();
-      }
-    }, intervalMs);
-
-    return () => clearInterval(interval);
-  }, [status]);
-
-  /* ── awaiting_payment → payment after 2s ── */
-  useEffect(() => {
-    if (status !== "awaiting_payment") return;
-    const t = setTimeout(() => setStatus("payment"), 2000);
-    return () => clearTimeout(t);
-  }, [status]);
-
-  /* ── AUTO REDIRECT TO RIDE PAGE ── */
-  useEffect(() => {
-    if (status === "confirmed" && bookingId) {
-      const t = setTimeout(() => {
-        window.location.href = `/ride/${bookingId}`;
-      }, 1500);
-      return () => clearTimeout(t);
     }
-  }, [status, bookingId]);
+
+    // WebSocket messages are change hints, not authoritative snapshots. The
+    // gateway can fan the same event out twice and messages may be delayed.
+    const socket = getSocket(userId ? { userId } : undefined);
+    const onEvent = (data: unknown) => {
+      if (isCheckoutEventForRide(id, data)) void refresh();
+    };
+    const onConnect = () => void refresh();
+    const events = ["booking-updated", "booking-status-update", "auto-rematch-started", "auto-rematch-searching", "auto-rematch-success"];
+    for (const event of events) socket.on(event, onEvent);
+    socket.on("connect", onConnect);
+    joinBookingRoom(id);
+    refreshCheckout.current = onConnect;
+    void refresh();
+    const poll = setInterval(() => { if (!document.hidden) void refresh(); }, 2_000);
+    const onVisibility = () => { if (!document.hidden) void refresh(); };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      abort.abort();
+      clearTimeout(refreshAfter);
+      clearInterval(poll);
+      document.removeEventListener("visibilitychange", onVisibility);
+      if (refreshCheckout.current === onConnect) refreshCheckout.current = null;
+      socket.off("connect", onConnect);
+      for (const event of events) socket.off(event, onEvent);
+      leaveBookingRoom(id);
+    };
+  }, [bookingId, watchBooking, userId, applyStatus]);
+
+  // One escalation request per verified dispatch attempt. Neither a socket
+  // replay nor an identical poll restarts the timer or changes terminal state.
+  useEffect(() => {
+    if (status !== "requested" || !bookingId || !dispatchAttempt) return;
+    const key = `${bookingId}:${dispatchAttempt.key}`;
+    if (timeoutsSent.current.has(key)) return;
+    const { end } = dispatchAttempt;
+    const abort = new AbortController();
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const stillSearching = () => !abort.signal.aborted && currentBooking.current === bookingId
+      && currentStatus.current === "requested" && !cancellationPending.current;
+
+    async function expireAttempt(canRetry: boolean) {
+      if (!stillSearching()) return;
+      let retryable = false;
+      try {
+        const response = await fetch(`/api/booking/${encodeURIComponent(bookingId!)}/timeout`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ dispatchAttemptDeadline: dispatchAttempt?.serverDeadline }),
+          signal: abort.signal,
+        });
+        const data = await response.json().catch(() => ({}));
+        retryable = response.status >= 500 || data.retryable === true;
+      } catch {
+        retryable = !abort.signal.aborted;
+      } finally {
+        if (stillSearching()) refreshCheckout.current?.();
+      }
+      if (canRetry && retryable && stillSearching()) retry = setTimeout(() => void expireAttempt(false), 2_000);
+    }
+
+    setCountdown(Math.max(0, Math.ceil((end - Date.now()) / 1000)));
+    const interval = setInterval(() => {
+      const remaining = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      setCountdown(remaining);
+      if (remaining > 0 || cancellationPending.current) return;
+      clearInterval(interval);
+      if (!stillSearching() || timeoutsSent.current.has(key)) return;
+      timeoutsSent.current.add(key);
+      void expireAttempt(true);
+    }, 1_000);
+    return () => { abort.abort(); clearTimeout(retry); clearInterval(interval); };
+  }, [status, bookingId, dispatchAttempt]);
+
+  useEffect(() => {
+    if (status === "awaiting_payment") applyStatus("payment");
+  }, [status, applyStatus]);
+
+  useEffect(() => {
+    if ((status === "confirmed" || status === "completed") && bookingId) {
+      router.replace(`/ride/${bookingId}`);
+    }
+  }, [status, bookingId, router]);
 
   /* ── label & link ── */
   const opt = vehicle === "intercity" ? VEHICLE_OPTIONS.car : VEHICLE_OPTIONS[vehicle.toLowerCase() as keyof typeof VEHICLE_OPTIONS];
@@ -1381,7 +1449,7 @@ export default function CheckoutContent() {
                     </div>
                     <button
                       type="button"
-                      onClick={() => { setBookingId(null); setStatus("idle"); setPaymentMethod(null); }}
+                      onClick={startAnotherBooking}
                       className="min-h-[44px] flex items-center justify-center gap-2 bg-[var(--brand-primary)] hover:bg-[var(--brand-strong)] text-[var(--on-primary)] font-bold text-xs uppercase tracking-wider px-5 py-3 rounded-[8px] transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-2"
                     >
                       <RotateCcw size={13} />
@@ -1409,7 +1477,7 @@ export default function CheckoutContent() {
                     </div>
                     <button
                       type="button"
-                      onClick={() => { setBookingId(null); setStatus("idle"); setPaymentMethod(null); }}
+                      onClick={startAnotherBooking}
                       className="min-h-[44px] flex items-center justify-center gap-2 bg-[var(--brand-primary)] hover:bg-[var(--brand-strong)] text-[var(--on-primary)] font-bold text-xs uppercase tracking-wider px-5 py-3 rounded-[8px] transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-2"
                     >
                       <RotateCcw size={13} />
@@ -1437,7 +1505,7 @@ export default function CheckoutContent() {
                     </div>
                     <button
                       type="button"
-                      onClick={() => { setBookingId(null); setStatus("idle"); setPaymentMethod(null); }}
+                      onClick={startAnotherBooking}
                       className="min-h-[44px] flex items-center justify-center gap-2 bg-[var(--brand-primary)] hover:bg-[var(--brand-strong)] text-[var(--on-primary)] font-bold text-xs uppercase tracking-wider px-5 py-3 rounded-[8px] transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-2"
                     >
                       <RotateCcw size={13} />
