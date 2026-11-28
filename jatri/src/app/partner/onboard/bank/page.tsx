@@ -221,15 +221,9 @@ export default function PartnerBankPage() {
           whileTap={{ scale: 0.99 }}
           disabled={!canSubmit || loading}
           onClick={handleSubmit}
-          className="mt-8 w-full h-12 sm:h-13 rounded-[8px] bg-[var(--action-bg)] hover:opacity-90 text-[var(--action-fg)] font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer "
+          className="mt-8 w-full min-h-12 rounded-[8px] px-3 py-2 bg-[var(--action-bg)] hover:opacity-90 text-[var(--action-fg)] font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer "
         >
-          <span>
-            {completed && !editMode
-              ? "Access Partner Dashboard"
-              : loading
-              ? "Validating Account..."
-              : "Submit & Access Dashboard"}
-          </span>
+          <span role={loading ? "status" : undefined}>{loading ? "Saving bank details…" : completed && !editMode ? "Open driver dashboard" : "Submit and open dashboard"}</span>
           <ArrowRight size={16} />
         </motion.button>
     </PartnerSetupFrame>

@@ -214,11 +214,6 @@ export default function WalletPage() {
         <RiderPageHead current="/wallet"
           title={t("wallet.rideNowCash", "Jaatri Cash")}
           description="Manage your ride balance and review payments and refunds."
-          action={
-            <button type="button" onClick={() => setShowTopupModal(true)} className="inline-flex min-h-11 items-center gap-2 rounded-[9px] bg-[var(--brand-primary)] px-4 text-sm font-semibold text-white hover:bg-[var(--brand-strong)]">
-              <Plus size={16} aria-hidden="true" /> {t("wallet.addMoney", "Add money")}
-            </button>
-          }
         />
 
         {/* Success Alert Banner */}
@@ -232,11 +227,11 @@ export default function WalletPage() {
             >
               <div className="flex items-center gap-2.5">
                 <CheckCircle2 size={18} />
-                <span className="text-xs sm:text-sm font-bold">{topupSuccessMsg}</span>
+                <span role="status" className="text-xs sm:text-sm font-bold">{topupSuccessMsg}</span>
               </div>
               <button
                 onClick={() => setTopupSuccessMsg(null)}
-                className="text-xs font-semibold px-2.5 py-1 bg-white/20 rounded-[6px] hover:bg-white/30 cursor-pointer"
+                className="min-h-11 text-xs font-semibold px-2.5 py-1 bg-white/20 rounded-[6px] hover:bg-white/30 cursor-pointer"
               >
                 Dismiss
               </button>
@@ -261,7 +256,7 @@ export default function WalletPage() {
             </div>
             <button
               onClick={() => setShowTopupModal(true)}
-              className="shrink-0 bg-[#E34222] hover:bg-[#c93517] text-white text-xs font-bold px-4 py-2 rounded-[8px] transition cursor-pointer"
+              className="min-h-11 shrink-0 bg-[#a23123] hover:bg-[#8e2a1f] text-white text-xs font-bold px-4 py-2 rounded-[8px] transition cursor-pointer"
             >
               {t("wallet.clearDues", "Clear Dues")}
             </button>
@@ -296,9 +291,10 @@ export default function WalletPage() {
               </div>
               <button
                 onClick={() => setShowTopupModal(true)}
-                className="text-white hover:text-[#ddede8] font-bold flex items-center gap-1 transition cursor-pointer"
+                type="button"
+                className="inline-flex min-h-11 items-center gap-2 rounded-[8px] bg-[#91f2ce] px-3 text-sm font-semibold text-[#142238] hover:bg-[#b4f5dd]"
               >
-                {t("wallet.quickRecharge", "Quick Recharge")} <ChevronRight size={14} />
+                <Plus size={15} aria-hidden="true" /> {t("wallet.addMoney", "Add money")}
               </button>
             </div>
           </div>
@@ -498,7 +494,8 @@ export default function WalletPage() {
                       setShowTopupModal(false);
                       setTopupError(null);
                     }}
-                    className="w-7 h-7 rounded-[6px] bg-[var(--surface-raised)] border border-[var(--border-default)] hover:bg-[#e8f2ef] dark:hover:bg-[#2a425a] flex items-center justify-center text-[var(--text-primary)] transition cursor-pointer"
+                    type="button" aria-label="Close add money"
+                    className="size-11 rounded-[6px] bg-[var(--surface-raised)] border border-[var(--border-default)] hover:bg-[#e8f2ef] dark:hover:bg-[#2a425a] flex items-center justify-center text-[var(--text-primary)] transition cursor-pointer"
                   >
                     ✕
                   </button>
@@ -507,19 +504,19 @@ export default function WalletPage() {
                 {topupError && (
                   <div className="p-3 mb-3 bg-[#faebe8] dark:bg-[#341814] border border-[#E34222]/30 dark:border-[#E06A50]/40 rounded-[8px] text-xs text-[#E34222] dark:text-[#E06A50] font-medium flex items-center gap-2">
                     <AlertCircle size={14} className="flex-shrink-0" />
-                    <span>{topupError}</span>
+                    <span role="alert">{topupError}</span>
                   </div>
                 )}
 
                 {/* Amount Input */}
                 <div className="mb-4">
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-secondary)] mb-1.5 block">
+                  <label htmlFor="wallet-topup-amount" className="text-sm font-semibold text-[var(--text-primary)] mb-1.5 block">
                     {t("wallet.selectAmount", "Enter Amount")}
                   </label>
                   <div className="flex items-center gap-2 px-4 py-3 rounded-[8px] border-2 border-[var(--border-default)] bg-white dark:bg-[#142238] focus-within:border-[#142238] dark:focus-within:border-[#365671] transition">
                     <span className="text-lg font-bold text-[var(--text-secondary)]">₹</span>
                     <input
-                      type="number"
+                      id="wallet-topup-amount" type="number" aria-describedby="wallet-topup-limits"
                       min={10}
                       max={50000}
                       value={customAmount}
@@ -528,6 +525,7 @@ export default function WalletPage() {
                       className="w-full text-xl font-bold text-[var(--text-primary)] bg-transparent outline-none"
                     />
                   </div>
+                  <p id="wallet-topup-limits" className="mt-1.5 text-xs text-[var(--text-secondary)]">Enter ₹10 to ₹50,000.</p>
                 </div>
 
                 {/* Preset Chips */}
@@ -541,7 +539,8 @@ export default function WalletPage() {
                         key={amt}
                         type="button"
                         onClick={() => setCustomAmount(amt.toString())}
-                        className={`py-2 rounded-[8px] text-xs font-bold border transition cursor-pointer ${
+                        aria-pressed={customAmount === amt.toString()}
+                        className={`min-h-11 py-2 rounded-[8px] text-xs font-bold border transition cursor-pointer ${
                           customAmount === amt.toString()
                             ? "bg-[#142238] text-white border-[#142238] dark:bg-[#365671] dark:border-[#365671] shadow-xs"
                             : "bg-[var(--surface-raised)] text-[var(--text-primary)] border-[var(--border-default)] hover:bg-[#e8f2ef] dark:hover:bg-[#2a425a]"
@@ -570,9 +569,9 @@ export default function WalletPage() {
                   </button>
                   <button
                     type="button"
-                    disabled={processingTopup || !customAmount}
+                    disabled={processingTopup || !Number.isFinite(Number(customAmount)) || Number(customAmount) < 10 || Number(customAmount) > 50000}
                     onClick={handleInitiateTopup}
-                    className="flex-1 py-3 rounded-[8px] bg-[var(--brand-primary)] hover:bg-[var(--brand-strong)] text-white text-xs font-bold transition flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                    className="min-h-11 flex-1 py-3 rounded-[8px] bg-[var(--action-bg)] hover:brightness-95 text-[var(--action-fg)] text-xs font-bold transition flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
                   >
                     {processingTopup ? (
                       <>

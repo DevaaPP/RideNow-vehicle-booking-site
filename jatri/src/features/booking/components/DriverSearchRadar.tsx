@@ -49,7 +49,7 @@ export default function DriverSearchRadar({
       {/* Countdown timer pill */}
       <div className="inline-flex items-center gap-2 bg-[var(--surface-raised)] text-[var(--text-primary)] border border-[var(--border-default)] px-4 py-2 rounded-full text-xs font-bold mb-6">
         <Loader2 size={14} className="animate-spin text-[#123D32] dark:text-[#D7AC62]" />
-        <span>Response expected in {countdown}s</span>
+        <span>Search time remaining: {Math.max(0, countdown)}s</span>
       </div>
 
       {/* Route summary box */}
@@ -68,7 +68,7 @@ export default function DriverSearchRadar({
         type="button"
         disabled={cancelling}
         onClick={onCancel}
-        className="w-full border border-[var(--border-default)] hover:border-[#10251C] dark:hover:border-[#F3F1E8] text-[var(--text-primary)] font-bold py-3 rounded-[8px] text-xs transition-colors disabled:opacity-50 cursor-pointer"
+        className="min-h-11 w-full border border-[var(--border-default)] hover:border-[#10251C] dark:hover:border-[#F3F1E8] text-[var(--text-primary)] font-bold py-3 rounded-[8px] text-xs transition-colors disabled:opacity-50 cursor-pointer"
       >
         {cancelling ? "Cancelling..." : "Cancel Search"}
       </button>

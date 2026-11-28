@@ -938,26 +938,25 @@ function LiveVendorDashboard({ userData, pricing, setShowPricing, showPricing }:
   const [lastSyncedTime, setLastSyncedTime] = useState<Date | null>(null);
   const [pendingRequest, setPendingRequest] = useState<any | null>(null);
   const [requestCountdown, setRequestCountdown] = useState(30);
+  const requestInFlight = useRef(false);
+  const [requestError, setRequestError] = useState("");
 
-  // Dynamic countdown timer for incoming ride requests
+  const pendingOfferId = pendingRequest?._id;
   useEffect(() => {
-    if (!pendingRequest) {
-      setRequestCountdown(30);
-      return;
-    }
     setRequestCountdown(30);
+    setRequestError("");
+    if (!pendingOfferId) return;
+    const deadline = Date.now() + 30_000;
     const interval = setInterval(() => {
-      setRequestCountdown((prev) => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          setPendingRequest(null);
-          return 0;
-        }
-        return prev - 1;
-      });
+      const value = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      setRequestCountdown(value);
+      if (value === 0) {
+        clearInterval(interval);
+        if (!requestInFlight.current) setPendingRequest(null);
+      }
     }, 1000);
     return () => clearInterval(interval);
-  }, [pendingRequest]);
+  }, [pendingOfferId]);
   const [processingAction, setProcessingAction] = useState<string | null>(null);
   const [rates, setRates] = useState<any>(null);
   const [profilePicture, setProfilePicture] = useState<string | null>(userData?.profilePicture || null);
@@ -1035,6 +1034,7 @@ function LiveVendorDashboard({ userData, pricing, setShowPricing, showPricing }:
       const res = await axios.get("/api/partner/bookings/pending", {
         headers: { "Cache-Control": "no-cache", Pragma: "no-cache" },
       });
+      if (requestInFlight.current) return;
       if (res.data?.bookings && res.data.bookings.length > 0) {
         setPendingRequest(res.data.bookings[0]);
       } else {
@@ -1107,16 +1107,19 @@ function LiveVendorDashboard({ userData, pricing, setShowPricing, showPricing }:
     socket.on("connect", handleConnect);
 
     const handleNewBooking = (booking: any) => {
+      if (requestInFlight.current) return;
       setPendingRequest(booking);
       playChime();
     };
 
     const handleNewScheduledBooking = (booking: any) => {
+      if (requestInFlight.current) return;
       setPendingRequest(booking);
       playChime();
     };
 
     const handleBookingUpdated = (data: any) => {
+      if (requestInFlight.current) return;
       setPendingRequest((prev: any) => {
         if (prev && prev._id === data.bookingId) {
           return null;
@@ -1142,17 +1145,21 @@ function LiveVendorDashboard({ userData, pricing, setShowPricing, showPricing }:
   }, [userData?._id]);
 
   const handleRequestAction = async (bookingId: string, action: "accept" | "reject") => {
+    if (requestInFlight.current) return;
+    requestInFlight.current = true;
+    setRequestError("");
     try {
       setProcessingAction(action);
-      await axios.post(`/api/booking/${bookingId}/${action}`);
+      const response = await axios.post(`/api/booking/${bookingId}/${action}`, undefined, { timeout: 12_000 });
+      if (response.data?.success !== true) throw new Error("Offer response not confirmed");
       setPendingRequest(null);
-      if (action === "accept") {
-        router.push("/partner/active-ride");
-      }
-    } catch (err) {
-      console.error("Failed to process request action:", err);
-      alert("Action failed");
+      if (action === "accept") router.push("/partner/active-ride");
+    } catch {
+      setRequestError(action === "accept"
+        ? "Couldn’t confirm acceptance. Check Active ride before accepting again."
+        : "Couldn’t confirm that the offer was declined. Check Ride requests for the latest status.");
     } finally {
+      requestInFlight.current = false;
       setProcessingAction(null);
     }
   };
@@ -2185,26 +2192,31 @@ function LiveVendorDashboard({ userData, pricing, setShowPricing, showPricing }:
 
                 </div>
 
+                {requestError && <div className="mx-6 mb-3 rounded-[8px] bg-[var(--surface-subtle)] p-3 text-sm">
+                  <p role="alert">{requestError}</p>
+                  <button type="button" onClick={() => router.push("/partner/active-ride")} className="min-h-11 font-semibold underline">Check active ride</button>
+                  {requestCountdown === 0 && <button type="button" onClick={() => setPendingRequest(null)} className="ml-3 min-h-11 font-semibold underline">Close offer</button>}
+                </div>}
                 {/* Actions */}
                 <div className="px-6 pb-6 pt-2 border-t border-[var(--border-default)] flex gap-3">
                   <button
                     onClick={() => handleRequestAction(pendingRequest._id, "reject")}
-                    disabled={processingAction !== null}
-                    className="flex-1 border border-[var(--border-default)] bg-[var(--surface-subtle)] hover:bg-[#e4eeeb] dark:hover:bg-[#2b4160] text-[var(--text-primary)] py-3 rounded-[8px] text-xs font-bold active:scale-[0.98] transition-all disabled:opacity-40 cursor-pointer "
+                    disabled={processingAction !== null || requestCountdown === 0}
+                    className="min-h-11 flex-1 border border-[var(--border-default)] bg-[var(--surface-subtle)] hover:bg-[#e4eeeb] dark:hover:bg-[#2b4160] text-[var(--text-primary)] py-3 rounded-[8px] text-xs font-bold active:scale-[0.98] transition-all disabled:opacity-40 cursor-pointer "
                   >
                     {processingAction === "reject" ? (
-                      <Loader2 className="animate-spin w-4 h-4 mx-auto text-[var(--text-secondary)]" />
+                      <span role="status">Declining…</span>
                     ) : (
                       t("driver.reject", "Reject")
                     )}
                   </button>
                   <button
                     onClick={() => handleRequestAction(pendingRequest._id, "accept")}
-                    disabled={processingAction !== null}
+                    disabled={processingAction !== null || requestCountdown === 0}
                     className="flex-1 bg-[var(--action-bg)] hover:opacity-90 text-[var(--action-fg)] min-h-[48px] py-3.5 rounded-[8px] text-xs sm:text-sm font-bold active:scale-[0.98] transition-all disabled:opacity-40 cursor-pointer"
                   >
                     {processingAction === "accept" ? (
-                      <Loader2 className="animate-spin w-4 h-4 mx-auto text-white" />
+                      <span role="status">Accepting…</span>
                     ) : (
                       t("driver.acceptRide", "Accept Ride")
                     )}

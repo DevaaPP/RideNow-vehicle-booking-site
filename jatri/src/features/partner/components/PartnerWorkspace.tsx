@@ -1,3 +1,4 @@
+import { FlowSteps } from "@/shared/components/FlowSteps";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, CalendarDays, Car, ClipboardList, LayoutGrid, Wallet } from "lucide-react";
@@ -93,16 +94,7 @@ export function PartnerSetupTitle({ step, title, description, onBack }: {
         <button type="button" onClick={onBack} className={partnerSecondaryAction}><ArrowLeft size={16} aria-hidden="true" /> Back</button>
         <p className="text-sm font-medium text-[var(--text-secondary)]">Step {step} of 3</p>
       </div>
-      <ol aria-label="Driver setup progress" className="mt-5 grid grid-cols-3 gap-2 sm:gap-3">
-        {setupSteps.map((name, i) => (
-          <li key={name} aria-current={i + 1 === step ? "step" : undefined} className={`border-t-2 pt-2.5 text-xs sm:text-sm ${i + 1 === step
-            ? "border-[var(--accent-ink)] font-semibold text-[var(--text-primary)]"
-            : i + 1 < step ? "border-[var(--accent-ink)] text-[var(--text-secondary)]" : "border-[var(--border-default)] text-[var(--text-secondary)]"}`}>
-            {name}
-            <span className="sr-only">{i + 1 < step ? " (completed)" : i + 1 > step ? " (upcoming)" : ""}</span>
-          </li>
-        ))}
-      </ol>
+      <div className="mt-5"><FlowSteps label="Driver setup progress" steps={setupSteps} current={step} /></div>
       <h1 className="mt-6 text-2xl leading-tight font-semibold tracking-[-0.035em] sm:text-3xl">{title}</h1>
       <p className="mt-2 max-w-lg text-sm leading-relaxed text-[var(--text-secondary)]">{description}</p>
     </>

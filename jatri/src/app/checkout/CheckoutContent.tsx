@@ -9,9 +9,10 @@ import {
   Bike, Car, Truck, Loader2, CheckCircle2,
   XCircle, Clock, CreditCard, Banknote,
   ArrowRight, ArrowLeft, RotateCcw, AlertCircle, Wallet,
-  Users, UserPlus, Share2, IndianRupee, Package, Edit2
+  Users, UserPlus, Share2, IndianRupee, Package
 } from "lucide-react";
-import { HomeIcon } from "@/shared/components/icons/AppIcons";
+import { FlowSteps, bookingSteps } from "@/shared/components/FlowSteps";
+import { OptionalDetails } from "@/shared/components/OptionalDetails";
 import { useState, useEffect, useMemo } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { useSelector } from "react-redux";
@@ -102,6 +103,9 @@ export default function CheckoutContent() {
   const [pickupDetails, setPickupDetails] = useState<any | null>(null);
   const [dropDetails, setDropDetails] = useState<any | null>(null);
   const [bookingError, setBookingError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState("");
+  const [cancelling, setCancelling] = useState(false);
+  const [paymentUncertain, setPaymentUncertain] = useState(false);
   const [driverPreference, setDriverPreference] = useState<DriverPreference>("any");
   const [noWomenDrivers, setNoWomenDrivers] = useState(false);
   const [searchRadiusKm, setSearchRadiusKm] = useState<number>(10);
@@ -441,6 +445,9 @@ export default function CheckoutContent() {
   const handlePaymentConfirm = async () => {
     if (!bookingId || loading) return;
 
+    if (paymentUncertain) return;
+    let paymentWindowOpen = false;
+    setActionError("");
     try {
       setLoading(true);
 
@@ -462,12 +469,10 @@ export default function CheckoutContent() {
           window.location.href = `/ride/${bookingId}`;
           return;
         } else if (data.insufficientBalance) {
-          alert(
-            `Insufficient wallet balance.\nAvailable: ₹${data.balance}\nRequired: ₹${data.required}\nShortfall: ₹${data.shortfall}\n\nPlease choose Online Payment or Cash, or add funds to your wallet.`
-          );
+          setActionError("Your wallet balance is too low. Turn off wallet payment and choose Cash or Online.");
           return;
         } else {
-          alert(data.error || "Wallet payment failed");
+          setActionError("Wallet payment could not be confirmed. Check your balance or choose another payment method.");
           return;
         }
       }
@@ -489,7 +494,7 @@ export default function CheckoutContent() {
           setStatus("confirmed");
           window.location.href = `/ride/${bookingId}`;
         } else {
-          alert(data.message || "Failed to confirm cash payment. Please retry.");
+          setActionError("Cash payment could not be confirmed. You can try again.");
         }
 
         return;
@@ -500,7 +505,7 @@ export default function CheckoutContent() {
       const razorpayLoaded = await loadRazorpayScript();
 
       if (!razorpayLoaded) {
-        alert("Razorpay SDK failed to load");
+        setActionError("Online payment could not open. Try again or choose Cash.");
         return;
       }
 
@@ -516,7 +521,7 @@ export default function CheckoutContent() {
 
       if (!orderRes.ok || !orderData.orderId) {
         setLoading(false);
-        alert(orderData.error || orderData.message || "Failed to create payment order. Please try again.");
+        setActionError("Online payment could not start. Try again or choose Cash.");
         return;
       }
 
@@ -554,11 +559,13 @@ export default function CheckoutContent() {
               setStatus("confirmed");
               window.location.href = `/ride/${bookingId}`;
             } else {
-              alert(verifyData.message || "Payment verification failed");
+              setPaymentUncertain(true);
+              setActionError("We couldn’t verify the payment. Check your trip before paying again.");
               setLoading(false);
             }
           } catch {
-            alert("Payment verification error");
+            setPaymentUncertain(true);
+            setActionError("We couldn’t verify the payment. Check your trip before paying again.");
             setLoading(false);
           }
         }
@@ -566,24 +573,39 @@ export default function CheckoutContent() {
 
       const paymentObject = new (window as any).Razorpay(options);
       paymentObject.open();
+      paymentWindowOpen = true;
 
     }
 
     catch(err){
       console.error(err);
-      alert("Payment failed");
+      setPaymentUncertain(true);
+      setActionError("We couldn’t confirm the payment status. Check your trip before paying again.");
     }
 
     finally{
-      setLoading(false);
+      if (!paymentWindowOpen) setLoading(false);
     }
   };
 
   /* ── CANCEL ── */
   const handleCancelBooking = async () => {
-    if (!bookingId) return;
-    await fetch(`/api/booking/${bookingId}/cancel`, { method: "POST" });
-    setStatus("cancelled");
+    if (!bookingId || cancelling) return;
+    setActionError("");
+    setCancelling(true);
+    try {
+      const response = await fetch(`/api/booking/${bookingId}/cancel`, { method: "POST" });
+      const data = await response.json();
+      if (!response.ok || !data.success || (data.alreadyCancelled && data.status !== "cancelled")) {
+        setActionError("The trip was not cancelled here. Check the current trip status before trying again.");
+        return;
+      }
+      setStatus("cancelled");
+    } catch {
+      setActionError("We couldn’t confirm cancellation. Check your trip status before trying again.");
+    } finally {
+      setCancelling(false);
+    }
   };
 
   /* ── SOCKET ── */
@@ -800,41 +822,20 @@ export default function CheckoutContent() {
               href={editBookUrl}
               onClick={handleReturnToBook}
               className="min-w-[44px] min-h-[44px] rounded-[8px] border border-[var(--border-default)] bg-[var(--surface-subtle)] hover:bg-white dark:hover:bg-[var(--surface-subtle)] flex items-center justify-center text-[var(--text-primary)] transition shadow-none cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-              aria-label="Back to Map"
-              title="Back to Map"
+              aria-label="Back to trip planning"
+              title="Back to trip planning"
             >
               <ArrowLeft size={16} />
             </Link>
             <div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-semibold text-[var(--text-secondary)]">Step 2 of 2</span>
-              </div>
               <h1 className="text-[clamp(1.5rem,5vw,2.25rem)] font-semibold tracking-[-0.04em] text-[var(--text-primary)]">
                 Review your ride
               </h1>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <Link
-              href="/"
-              className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 rounded-[8px] border border-[var(--border-default)] bg-[var(--surface-subtle)] hover:bg-white dark:hover:bg-[var(--surface-subtle)] text-[var(--text-primary)] text-xs font-bold transition shadow-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-              title="Go to Home"
-              aria-label="Go to Home"
-            >
-              <HomeIcon size={13} />
-              <span className="hidden sm:inline">Home</span>
-            </Link>
-            <Link
-              href={editBookUrl}
-              onClick={handleReturnToBook}
-              className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 rounded-[8px] border border-[var(--border-default)] bg-[var(--surface-subtle)] hover:bg-white dark:hover:bg-[var(--surface-subtle)] text-[var(--text-primary)] text-xs font-bold transition shadow-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-            >
-              <Edit2 size={12} />
-              <span>Edit Route</span>
-            </Link>
-          </div>
         </motion.div>
+        <FlowSteps label="Booking progress" steps={bookingSteps} current={status === "confirmed" ? 3 : 2} />
 
         {/* Missing locations warning banner */}
         {isHydrated && (!pickupLat || !dropLat || pickup === "Pickup Location" || drop === "Drop Location") && (
@@ -886,14 +887,14 @@ export default function CheckoutContent() {
             {/* ══ 2. ROUTE TIMELINE (CLEAN MINIMALIST VERTICAL FLOW) ══ */}
             <div className="bg-[var(--surface-raised)] border border-[var(--border-default)] rounded-[10px] p-3.5 sm:p-4 space-y-3 shadow-2xs">
               <div className="flex items-center justify-between border-b border-[var(--border-default)]/60 pb-2">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">Route Overview</span>
+                <h3 className="text-sm font-semibold">Your route</h3>
                 <Link
                   href={editBookUrl}
                   onClick={handleReturnToBook}
-                  className="text-[11px] font-bold text-[var(--text-primary)] hover:underline flex items-center gap-1"
+                  className="inline-flex min-h-11 items-center gap-1 rounded-[8px] px-2 text-xs font-semibold underline underline-offset-4"
                 >
                   <MapPin size={11} />
-                  <span>Change</span>
+                  <span>Edit route</span>
                 </Link>
               </div>
 
@@ -905,7 +906,7 @@ export default function CheckoutContent() {
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-[9px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">Pickup</p>
-                  <p className="text-xs sm:text-sm font-bold text-[var(--text-primary)] leading-snug truncate">
+                  <p className="text-xs sm:text-sm font-bold text-[var(--text-primary)] leading-snug break-words">
                     {pickup}
                   </p>
                 </div>
@@ -920,7 +921,7 @@ export default function CheckoutContent() {
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-[9px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">Stop {idx + 1}</p>
-                    <p className="text-xs font-semibold text-[var(--text-primary)] leading-snug truncate">{stop.address}</p>
+                    <p className="text-xs font-semibold text-[var(--text-primary)] leading-snug break-words">{stop.address}</p>
                   </div>
                 </div>
               ))}
@@ -932,7 +933,7 @@ export default function CheckoutContent() {
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-[9px] font-bold uppercase tracking-wider text-[var(--accent-vermilion)]">Destination</p>
-                  <p className="text-xs sm:text-sm font-bold text-[var(--text-primary)] leading-snug truncate">
+                  <p className="text-xs sm:text-sm font-bold text-[var(--text-primary)] leading-snug break-words">
                     {drop}
                   </p>
                 </div>
@@ -1039,11 +1040,7 @@ export default function CheckoutContent() {
               </div>
             )}
             {computedBreakdown && (
-              <div className="border border-[var(--border-default)] rounded-[12px] bg-[var(--surface-subtle)]/80 dark:bg-[var(--surface-subtle)]/70 p-3.5 sm:p-4">
-                <p className="text-[10px] font-black uppercase tracking-wider text-[var(--text-primary)] pb-2 border-b border-[var(--border-default)] flex items-center justify-between">
-                  <span>Fare breakdown</span>
-                  {activeQuote?.estimatedRoute && !bookingId && <span className="text-[var(--text-secondary)]">Estimated route distance</span>}
-                </p>
+              <OptionalDetails title="Fare breakdown" description={activeQuote?.estimatedRoute && !bookingId ? "Includes estimated route distance" : "See charges and discounts"}>
                 <div className="space-y-1.5 text-xs text-[var(--text-secondary)] font-medium pt-2">
                   <div className="flex justify-between">
                     <span>Base Flagdown Fare</span>
@@ -1102,11 +1099,11 @@ export default function CheckoutContent() {
                     <span className="font-mono text-[var(--text-primary)] dark:text-[#D7AC62]">₹{effectiveFare}</span>
                   </div>
                 </div>
-              </div>
+              </OptionalDetails>
             )}
 
             {/* ══ 4. GROUP RIDE & SPLIT FARE ══ */}
-            {(activeQuote || bookingId) && <GroupRideCard
+            {(activeQuote || bookingId) && <OptionalDetails title="Group ride" description="Invite people and split the fare" initiallyOpen={isGroupRide}><GroupRideCard
               isGroupRide={isGroupRide}
               effectiveFare={effectiveFare}
               fare={fare}
@@ -1120,10 +1117,14 @@ export default function CheckoutContent() {
               onNameChange={setInviteName}
               onEmailChange={setInviteEmail}
               onSendInvite={handleSendInvite}
-            />}
+            /></OptionalDetails>}
 
             {/* ══ 5. DYNAMIC STATUS & ACTIONS (RADAR, PAYMENT, OR SUBMISSION) ══ */}
             <div className="pt-2">
+              {actionError && <div className="mb-4 rounded-[8px] border border-[var(--border-default)] bg-[var(--surface-subtle)] p-3">
+                <p role="alert" className="text-sm font-semibold">{actionError}</p>
+                {bookingId && <Link href={`/ride/${bookingId}`} className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">Check trip status</Link>}
+              </div>}
               <AnimatePresence mode="wait">
 
                 {/* ── IDLE / INITIAL SUBMISSION ── */}
@@ -1146,7 +1147,7 @@ export default function CheckoutContent() {
                             <button
                               type="button"
                               onClick={() => setShowAuthModal(true)}
-                              className="mt-2 text-xs font-bold text-white bg-[var(--brand-primary)] hover:bg-[var(--brand-strong)] px-3.5 py-1.5 rounded-[6px] transition cursor-pointer"
+                              className="mt-2 min-h-11 text-xs font-bold text-[var(--on-primary)] bg-[var(--brand-primary)] hover:bg-[var(--brand-strong)] px-3.5 py-1.5 rounded-[6px] transition cursor-pointer"
                             >
                               Sign In Now
                             </button>
@@ -1156,7 +1157,7 @@ export default function CheckoutContent() {
                     )}
 
                     {/* Driver Preference Selector */}
-                    <div className="pt-1 pb-1">
+                    <OptionalDetails title="Driver preference" description="Any available driver unless you choose otherwise" initiallyOpen={driverPreference !== "any"}>
                       <DriverPreferenceSelector
                         value={driverPreference}
                         onChange={(pref) => {
@@ -1164,19 +1165,19 @@ export default function CheckoutContent() {
                           setSearchRadiusKm(10);
                         }}
                       />
-                    </div>
+                    </OptionalDetails>
 
                     {/* Booking Confirmation CTA Button */}
                     <button
                       type="button"
                       onClick={() => handleCreateBooking()}
                       disabled={loading || !activeQuote || !pickupLat || !dropLat}
-                      className="w-full h-13 py-3.5 bg-[var(--brand-primary)] hover:bg-[var(--brand-strong)] disabled:opacity-40 text-white font-bold text-sm uppercase tracking-wider rounded-[8px] flex items-center justify-center gap-2 transition cursor-pointer min-h-[50px] active:scale-[0.99]"
+                      className="flex min-h-12 w-full items-center justify-center gap-2 rounded-[8px] bg-[var(--action-bg)] px-4 py-3 text-sm font-semibold text-[var(--action-fg)] hover:brightness-95 disabled:cursor-not-allowed disabled:bg-[var(--surface-subtle)] disabled:text-[var(--text-secondary)]"
                     >
                       {loading ? (
                         <>
                           <Loader2 size={18} className="animate-spin" />
-                          <span>Assigning Nearest Driver...</span>
+                          <span role="status">Submitting your request…</span>
                         </>
                       ) : (
                         <>
@@ -1186,11 +1187,9 @@ export default function CheckoutContent() {
                       )}
                     </button>
 
-                    <div className="flex items-center justify-center gap-4 text-[10px] text-[var(--text-secondary)] font-bold uppercase tracking-wider pt-1">
-                      <span>• Driver answers in &lt; 2 min</span>
-                      <span>• Pay after trip begins</span>
-                      <span>• 100% verified fleet</span>
-                    </div>
+                    <p className="text-center text-xs leading-relaxed text-[var(--text-secondary)]">
+                      {isScheduled ? "You can check your scheduled trip under Bookings." : "We’ll show your booking status once your request is received."}
+                    </p>
                   </motion.div>
                 )}
 
@@ -1210,7 +1209,7 @@ export default function CheckoutContent() {
                       drop={drop}
                       vehicle={vehicle}
                       onCancel={handleCancelBooking}
-                      cancelling={loading}
+                      cancelling={cancelling}
                     />
                   </motion.div>
                 )}
@@ -1230,20 +1229,21 @@ export default function CheckoutContent() {
                     </div>
                     <div>
                       <div className="inline-flex items-center gap-1.5 bg-[var(--surface-subtle)] px-3 py-1 rounded-full text-[var(--text-primary)] text-[10px] font-black uppercase tracking-wider mb-2 border border-[var(--border-default)]">
-                        Auto Re-dispatch Active
+                        Finding a replacement driver
                       </div>
-                      <h3 className="text-lg font-black text-[var(--text-primary)] font-heading">Re-matching New Driver</h3>
+                      <h3 className="text-lg font-black text-[var(--text-primary)] font-heading">Looking for another driver</h3>
                       <p className="text-[var(--text-secondary)] text-xs font-medium max-w-xs mx-auto mt-1">
-                        Scanning active drivers within 15 km to take over your ride request automatically.
+                        Your request is still active. We’ll show the next update here.
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={handleCancelBooking}
+                      disabled={cancelling}
                       className="min-h-[44px] flex items-center gap-2 text-xs font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition border border-[var(--border-default)] px-4 py-2 rounded-[8px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
                     >
                       <XCircle size={13} />
-                      <span>Cancel Ride</span>
+                      <span>{cancelling ? "Cancelling…" : "Cancel ride"}</span>
                     </button>
                   </motion.div>
                 )}
@@ -1264,7 +1264,7 @@ export default function CheckoutContent() {
                     <div>
                       <h3 className="text-xl font-black text-[var(--text-primary)] font-heading">Driver Accepted!</h3>
                       <p className="text-[var(--text-secondary)] text-xs font-medium mt-1">
-                        Trip confirmed. Loading payment options…
+                        A driver accepted. Loading your payment options to confirm the ride…
                       </p>
                     </div>
                     <div className="w-48 h-1.5 bg-[var(--surface-subtle)] rounded-full overflow-hidden">
@@ -1298,6 +1298,8 @@ export default function CheckoutContent() {
                         setUseWallet(val);
                         if (val && walletBalance !== null && walletBalance >= fare) {
                           setPaymentMethod("wallet");
+                        } else if (!val) {
+                          setPaymentMethod((method) => method === "wallet" ? null : method);
                         }
                       }}
                     />
@@ -1309,12 +1311,12 @@ export default function CheckoutContent() {
                       return (
                         <button
                           type="button"
-                          disabled={(!paymentMethod && remaining > 0) || loading}
+                          disabled={(!paymentMethod && remaining > 0) || loading || paymentUncertain}
                           onClick={handlePaymentConfirm}
                           className="flex min-h-12 w-full items-center justify-center gap-2 rounded-[8px] border border-[var(--border-interactive)] bg-[var(--action-bg)] px-3 py-2 text-sm font-semibold text-[var(--action-fg)] hover:brightness-95 disabled:cursor-not-allowed disabled:border-[var(--border-default)] disabled:bg-[var(--surface-subtle)] disabled:text-[var(--text-secondary)]"
                         >
                           {loading ? (
-                            <><Loader2 size={16} className="animate-spin" /><span>Processing…</span></>
+                            <><Loader2 size={16} className="animate-spin" /><span role="status">Processing…</span></>
                           ) : remaining === 0 || paymentMethod === "wallet" ? (
                             <><Wallet size={15} /><span>Pay ₹{fare} from Jaatri Cash</span></>
                           ) : paymentMethod === "cash" ? (

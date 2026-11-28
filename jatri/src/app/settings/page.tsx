@@ -58,6 +58,8 @@ export default function SettingsPage() {
   const [mounted, setMounted] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
+  const [savedNotice, setSavedNotice] = useState("");
+  const [placeError, setPlaceError] = useState("");
 
   // Modals state
   const [activeModal, setActiveModal] = useState<
@@ -139,46 +141,50 @@ export default function SettingsPage() {
     } catch {}
   }, []);
 
-  const saveHome = (addr: string) => {
-    setHomeAddress(addr);
+  const saveAddress = (kind: "home" | "work", value: string) => {
+    const address = value.trim();
     try {
-      localStorage.setItem("jaatri_home_address", addr);
-    } catch {}
-    setActiveModal(null);
-  };
-
-  const saveWork = (addr: string) => {
-    setWorkAddress(addr);
-    try {
-      localStorage.setItem("jaatri_work_address", addr);
-    } catch {}
+      localStorage.setItem(`jaatri_${kind}_address`, address);
+    } catch {
+      setPlaceError("This device couldn’t save the address. Try again without closing this screen.");
+      return;
+    }
+    if (kind === "home") setHomeAddress(address);
+    else setWorkAddress(address);
+    const label = kind === "home" ? "Home" : "Work";
+    setSavedNotice(address ? `${label} address saved on this device.` : `${label} address cleared on this device.`);
     setActiveModal(null);
   };
 
   const addCustomPlace = () => {
     if (!newPlaceLabel.trim() || !newPlaceAddress.trim()) return;
-    const updated = [
-      ...savedPlaces,
-      {
-        id: Date.now().toString(),
-        label: newPlaceLabel.trim(),
-        address: newPlaceAddress.trim(),
-      },
-    ];
-    setSavedPlaces(updated);
+    const updated = [...savedPlaces, {
+      id: Date.now().toString(), label: newPlaceLabel.trim(), address: newPlaceAddress.trim(),
+    }];
     try {
       localStorage.setItem("jaatri_saved_places", JSON.stringify(updated));
-    } catch {}
+    } catch {
+      setPlaceError("This device couldn’t save the place. Your details are still here.");
+      return;
+    }
+    setSavedPlaces(updated);
+    setPlaceError("");
+    setSavedNotice("Place saved on this device.");
     setNewPlaceLabel("");
     setNewPlaceAddress("");
   };
 
   const removeCustomPlace = (id: string) => {
     const updated = savedPlaces.filter((p) => p.id !== id);
-    setSavedPlaces(updated);
     try {
       localStorage.setItem("jaatri_saved_places", JSON.stringify(updated));
-    } catch {}
+    } catch {
+      setPlaceError("This device couldn’t remove the place. Try again.");
+      return;
+    }
+    setSavedPlaces(updated);
+    setPlaceError("");
+    setSavedNotice("Saved place removed.");
   };
 
   const saveInvoiceInfo = () => {
@@ -324,92 +330,79 @@ export default function SettingsPage() {
           )}
         </div>
 
-        {/* ── GROUP 1: APP SETTINGS ── */}
-        <div className="mb-7">
-          <h3 className="text-sm font-bold text-[var(--text-primary)] mb-2 px-1">
-            App settings
-          </h3>
+        <p role="status" className={savedNotice ? "mb-4 rounded-[8px] bg-[var(--surface-subtle)] p-3 text-sm font-medium" : "sr-only"}>{savedNotice}</p>
 
-          <div className="bg-[var(--surface-raised)] border border-[var(--border-default)] rounded-[14px] overflow-hidden divide-y divide-[#b3c8ca]/70 dark:divide-[#425b73] shadow-2xs">
-            {/* Home */}
+        <section id="saved-places" aria-labelledby="saved-places-title" className="mb-7 scroll-mt-28">
+          <h2 id="saved-places-title" className="mb-2 px-1 text-sm font-semibold">Saved places</h2>
+          <div className="divide-y divide-[var(--border-default)] overflow-hidden rounded-[14px] border border-[var(--border-default)] bg-[var(--surface-raised)]">
             <SettingRow
               icon={HomeIcon}
               title="Home"
               subtitle={homeAddress || "Add home"}
-              onClick={() => setActiveModal("home")}
+              onClick={() => { setPlaceError(""); setSavedNotice(""); setActiveModal("home"); }}
             />
-
-            {/* Work */}
             <SettingRow
               icon={Briefcase}
               title="Work"
               subtitle={workAddress || "Add work"}
-              onClick={() => setActiveModal("work")}
+              onClick={() => { setPlaceError(""); setSavedNotice(""); setActiveModal("work"); }}
             />
-
-            {/* Saved places */}
             <SettingRow
               icon={Star}
               title="Saved places"
               subtitle={savedPlaces.length > 0 ? `${savedPlaces.length} custom places saved` : "Manage quick-access destinations"}
-              onClick={() => setActiveModal("savedPlaces")}
+              onClick={() => { setPlaceError(""); setSavedNotice(""); setActiveModal("savedPlaces"); }}
             />
+          </div>
+        </section>
 
-            {/* Privacy */}
-            <SettingRow
-              icon={Lock}
-              title="Privacy"
-              subtitle="Manage the data you share with us"
-              onClick={() => setActiveModal("privacy")}
-            />
-
-            {/* Appearance */}
+        <section id="app-display" aria-labelledby="app-display-title" className="mb-7 scroll-mt-28">
+          <h2 id="app-display-title" className="mb-2 px-1 text-sm font-semibold">Display and language</h2>
+          <div className="divide-y divide-[var(--border-default)] overflow-hidden rounded-[14px] border border-[var(--border-default)] bg-[var(--surface-raised)]">
             <SettingRow
               icon={SunMoon}
               title="Appearance"
               subtitle={getAppearanceSubtitle()}
               onClick={() => setActiveModal("appearance")}
             />
-
-            {/* Invoice information */}
-            <SettingRow
-              icon={FileText}
-              title="Invoice information"
-              subtitle={gstin ? `GSTIN: ${gstin}` : "Manage your tax invoices information"}
-              onClick={() => setActiveModal("invoice")}
-            />
-
-            {/* Accessibility */}
-            <SettingRow
-              icon={Eye}
-              title="Accessibility"
-              subtitle="Manage your accessibility settings"
-              onClick={() => setActiveModal("accessibility")}
-            />
-
-            {/* Communication */}
-            <SettingRow
-              icon={Smartphone}
-              title="Communication"
-              subtitle="Choose your preferred contact methods and notification settings"
-              onClick={() => setActiveModal("communication")}
-            />
-
-            {/* Language */}
             <SettingRow
               icon={Globe}
               title="Language"
               subtitle={currentLang.nativeName}
               onClick={() => setActiveModal("language")}
             />
+            <SettingRow
+              icon={Eye}
+              title="Accessibility"
+              subtitle="Manage your accessibility settings"
+              onClick={() => setActiveModal("accessibility")}
+            />
           </div>
-        </div>
+        </section>
+
+        <section id="privacy-notifications" aria-labelledby="privacy-notifications-title" className="mb-7 scroll-mt-28">
+          <h2 id="privacy-notifications-title" className="mb-2 px-1 text-sm font-semibold">Privacy and notifications</h2>
+          <div className="divide-y divide-[var(--border-default)] overflow-hidden rounded-[14px] border border-[var(--border-default)] bg-[var(--surface-raised)]">
+            <SettingRow
+              icon={Lock}
+              title="Privacy"
+              subtitle="Manage the data you share with us"
+              onClick={() => setActiveModal("privacy")}
+            />
+            <SettingRow
+              icon={Smartphone}
+              title="Communication"
+              subtitle="Choose your preferred contact methods and notification settings"
+              onClick={() => setActiveModal("communication")}
+            />
+          </div>
+        </section>
 
         {/* ── GROUP 2: TRIP PREFERENCES ── */}
-        <div className="mb-7">
-          <h3 className="text-sm font-bold text-[var(--text-primary)] mb-2 px-1">
+        <section aria-labelledby="trip-settings-title" className="mb-7">
+          <h2 id="trip-settings-title" className="text-sm font-bold text-[var(--text-primary)] mb-2 px-1">
             Trip preferences
-          </h3>
+          </h2>
 
           <div className="bg-[var(--surface-raised)] border border-[var(--border-default)] rounded-[14px] overflow-hidden divide-y divide-[#b3c8ca]/70 dark:divide-[#425b73] shadow-2xs">
             {/* Tip automatically */}
@@ -434,15 +427,22 @@ export default function SettingsPage() {
               onClick={() => setActiveModal("payment")}
             />
 
-            {/* Safety & Emergency Contacts */}
+            <SettingRow
+              icon={FileText}
+              title="Invoice information"
+              subtitle={gstin ? `GSTIN: ${gstin}` : "Manage your tax invoices information"}
+              onClick={() => setActiveModal("invoice")}
+            />
+
+            {/* Safety information */}
             <SettingRow
               icon={ShieldCheck}
-              title="Safety & 24/7 SOS"
-              subtitle="Configure emergency contacts and ride telemetry"
+              title="Ride safety"
+              subtitle="Learn how in-app alerts and emergency calling work"
               onClick={() => router.push("/safety")}
             />
           </div>
-        </div>
+        </section>
 
         {/* ── GROUP 3: ACCOUNT & SESSION ACTIONS ── */}
         {currentUser && (
@@ -451,7 +451,7 @@ export default function SettingsPage() {
               type="button"
               onClick={handleSignOut}
               disabled={isSigningOut}
-              className="w-full py-3.5 px-4 rounded-[12px] bg-[var(--surface-raised)] border border-red-200 dark:border-red-950/60 text-red-600 dark:text-[#E06A50] font-bold text-sm flex items-center justify-center gap-2 hover:bg-red-50 dark:hover:bg-red-950/20 active:scale-98 transition cursor-pointer disabled:opacity-50"
+              className="w-full py-3.5 px-4 rounded-[12px] bg-[var(--surface-raised)] border border-red-200 dark:border-red-950/60 text-red-700 dark:text-[#ffab9c] font-bold text-sm flex items-center justify-center gap-2 hover:bg-red-50 dark:hover:bg-red-950/20 active:scale-98 transition cursor-pointer disabled:opacity-50"
             >
               {isSigningOut ? (
                 <>
@@ -473,7 +473,7 @@ export default function SettingsPage() {
                 setDeleteSuccess(false);
                 setActiveModal("deleteAccount");
               }}
-              className="w-full py-2.5 text-xs font-semibold text-[var(--text-secondary)] hover:text-red-500 transition text-center"
+              className="min-h-11 w-full py-2.5 text-xs font-semibold text-[var(--text-secondary)] hover:text-red-500 transition text-center"
             >
               Request Account Erasure (DPDP Act, 2023)
             </button>
@@ -487,78 +487,28 @@ export default function SettingsPage() {
       {activeModal && (
         <AccessibleDialog labelledBy="settings-dialog-title" onClose={() => setActiveModal(null)}
           className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-1.5rem)] max-w-lg overflow-y-auto rounded-xl border border-[var(--border-interactive)] bg-[var(--surface-raised)] p-4 text-[var(--text-primary)] shadow-2xl backdrop:bg-black/70 sm:p-6">
-              {/* HOME MODAL */}
-              {activeModal === "home" && (
-                <div>
-                  <ModalHeader title="Set Home Address" onClose={() => setActiveModal(null)} />
-                  <p className="text-xs text-[var(--text-secondary)] mb-3">
-                    Your home address is saved locally on your device for one-tap pickup or destination selection.
+              {(activeModal === "home" || activeModal === "work") && (
+                <form onSubmit={(event) => {
+                  event.preventDefault();
+                  const address = String(new FormData(event.currentTarget).get("address") ?? "");
+                  saveAddress(activeModal, address);
+                }}>
+                  <ModalHeader title={activeModal === "home" ? "Home address" : "Work address"} onClose={() => setActiveModal(null)} />
+                  <p id="settings-address-help" className="mb-3 text-sm text-[var(--text-secondary)]">
+                    Your shortcut is saved on this device. Leave it blank to clear it.
                   </p>
-                  <label htmlFor="home-input" className="mb-1 block text-xs font-semibold">Home address</label>
-                  <input
-                    type="text"
-                    defaultValue={homeAddress}
-                    id="home-input"
-                    placeholder="e.g. Ramani Kanta Bhawan, Dispur, Guwahati"
-                    className="w-full bg-white dark:bg-[#142238] border border-[var(--border-default)] rounded-[8px] px-3.5 py-2.5 text-sm font-medium text-[var(--text-primary)] mb-4 outline-none focus:border-[#213650]"
+                  <label htmlFor="settings-address" className="mb-1 block text-sm font-semibold">Address or landmark</label>
+                  <input id="settings-address" name="address" type="text"
+                    aria-describedby="settings-address-help" defaultValue={activeModal === "home" ? homeAddress : workAddress}
+                    maxLength={300}
+                    className="min-h-11 w-full rounded-[8px] border border-[var(--border-interactive)] bg-[var(--surface-raised)] px-3 text-sm"
                   />
-                  <div className="flex gap-2 justify-end">
-                    <button
-                      type="button"
-                      onClick={() => setActiveModal(null)}
-                      className="px-4 py-2 rounded-[8px] text-xs font-semibold text-[#4d6374] hover:bg-black/5"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const val = (document.getElementById("home-input") as HTMLInputElement)?.value || "";
-                        saveHome(val);
-                      }}
-                      className="px-5 py-2 rounded-[8px] bg-[#213650] text-white text-xs font-bold hover:bg-[#142238]"
-                    >
-                      Save Home
-                    </button>
+                  {placeError && <p role="alert" className="mt-2 text-sm font-medium">{placeError}</p>}
+                  <div className="mt-4 flex flex-wrap justify-end gap-2">
+                    <button type="button" onClick={() => setActiveModal(null)} className="min-h-11 rounded-[8px] border border-[var(--border-default)] px-4 text-sm font-semibold">Cancel</button>
+                    <button type="submit" className="min-h-11 rounded-[8px] bg-[var(--action-bg)] px-4 text-sm font-semibold text-[var(--action-fg)]">Save address</button>
                   </div>
-                </div>
-              )}
-
-              {/* WORK MODAL */}
-              {activeModal === "work" && (
-                <div>
-                  <ModalHeader title="Set Work Address" onClose={() => setActiveModal(null)} />
-                  <p className="text-xs text-[var(--text-secondary)] mb-3">
-                    Your workplace address enables rapid daily commute booking.
-                  </p>
-                  <label htmlFor="work-input" className="mb-1 block text-xs font-semibold">Work address</label>
-                  <input
-                    type="text"
-                    defaultValue={workAddress}
-                    id="work-input"
-                    placeholder="e.g. Tech Park, VIP Road, Guwahati"
-                    className="w-full bg-white dark:bg-[#142238] border border-[var(--border-default)] rounded-[8px] px-3.5 py-2.5 text-sm font-medium text-[var(--text-primary)] mb-4 outline-none focus:border-[#213650]"
-                  />
-                  <div className="flex gap-2 justify-end">
-                    <button
-                      type="button"
-                      onClick={() => setActiveModal(null)}
-                      className="px-4 py-2 rounded-[8px] text-xs font-semibold text-[#4d6374] hover:bg-black/5"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const val = (document.getElementById("work-input") as HTMLInputElement)?.value || "";
-                        saveWork(val);
-                      }}
-                      className="px-5 py-2 rounded-[8px] bg-[#213650] text-white text-xs font-bold hover:bg-[#142238]"
-                    >
-                      Save Work
-                    </button>
-                  </div>
-                </div>
+                </form>
               )}
 
               {/* SAVED PLACES MODAL */}
@@ -582,10 +532,11 @@ export default function SettingsPage() {
                           </div>
                           <button
                             type="button"
+                            aria-label={`Remove ${p.label}`}
                             onClick={() => removeCustomPlace(p.id)}
-                            className="p-1.5 text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20 rounded-[6px]"
+                            className="grid size-11 shrink-0 place-items-center p-1.5 text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20 rounded-[6px]"
                           >
-                            <Trash2 size={14} />
+                            <Trash2 size={16} aria-hidden="true" />
                           </button>
                         </div>
                       ))
@@ -593,7 +544,9 @@ export default function SettingsPage() {
                   </div>
 
                   <div className="pt-3 border-t border-[var(--border-default)] space-y-2">
-                    <p className="text-xs font-bold text-[var(--text-primary)]">Add new custom place</p>
+                    <p className="text-sm font-semibold">Add a place</p>
+                    {placeError && <p role="alert" className="text-sm font-medium">{placeError}</p>}
+                    {savedNotice && <p role="status" className="text-sm font-medium">{savedNotice}</p>}
                     <label htmlFor="saved-place-label" className="block text-xs font-semibold">Place label</label>
                     <input
                       id="saved-place-label" type="text"
@@ -614,7 +567,7 @@ export default function SettingsPage() {
                       type="button"
                       onClick={addCustomPlace}
                       disabled={!newPlaceLabel.trim() || !newPlaceAddress.trim()}
-                      className="w-full py-2 bg-[#213650] text-white rounded-[8px] text-xs font-bold disabled:opacity-40"
+                      className="min-h-11 w-full rounded-[8px] bg-[var(--action-bg)] px-3 text-sm font-semibold text-[var(--action-fg)] disabled:opacity-40"
                     >
                       Add Place
                     </button>
@@ -954,7 +907,7 @@ export default function SettingsPage() {
                           disabled={deletingAccount}
                           className="px-5 py-2 rounded-[8px] bg-red-600 hover:bg-red-700 text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
                         >
-                          {deletingAccount ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+                          {deletingAccount ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={16} aria-hidden="true" />}
                           <span>Permanently Delete</span>
                         </button>
                       </div>
@@ -998,7 +951,7 @@ function SettingRow({
           <p className="text-sm font-semibold text-[var(--text-primary)] leading-tight">
             {title}
           </p>
-          <p className="text-[12px] text-[var(--text-secondary)] truncate mt-0.5 leading-tight">
+          <p className="mt-0.5 break-words text-[12px] leading-snug text-[var(--text-secondary)]">
             {subtitle}
           </p>
         </div>

@@ -148,7 +148,7 @@
 .suggestions small, .fieldStatus, .bookingStatus { font-size: 11px; color: var(--text-secondary); }
 .fieldStatus, .bookingStatus { padding: 8px; }
 .shortcuts { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 16px; }
-.shortcuts a, .shortcuts button { padding: 3px 0; min-height: 40px; display: inline-flex; align-items: center; gap: 6px; color: var(--text-secondary); font-size: 12px; font-weight: 640; cursor: pointer; }
+.shortcuts a, .shortcuts button { padding: 3px 0; min-height: 44px; display: inline-flex; align-items: center; gap: 6px; color: var(--text-secondary); font-size: 12px; font-weight: 640; cursor: pointer; }
 .shortcuts a:hover, .shortcuts button:hover { color: var(--text-primary); text-decoration: underline; text-underline-offset: 4px; }
 .services, .destinations { margin-top: clamp(56px, 6.7vw, 104px); }
 .sectionHead { display: flex; align-items: end; justify-content: space-between; gap: 13px 24px; margin-bottom: 20px; }
@@ -282,3 +282,5 @@
 .heroArt figcaption .nightLocation,
 :global(.dark) .heroArt figcaption .dayLocation { display: none; }
 :global(.dark) .heroArt figcaption .nightLocation { display: inline-flex; }
+
+.primaryButton:disabled { cursor: wait; opacity: .75; }

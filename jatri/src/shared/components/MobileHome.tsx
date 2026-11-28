@@ -9,6 +9,7 @@ import { useSession } from "next-auth/react";
 import { ArrowRight, ArrowUpRight, BriefcaseBusiness, House, MapPin, Plane, Plus, Search } from "lucide-react";
 import type { RootState } from "@/redux/store";
 import { LocalizedText, useTranslation } from "@/context/LanguageContext";
+import { readSavedPlaceShortcut } from "@/lib/savedPlaceShortcut";
 import styles from "./mobile-home.module.css";
 
 const destinations = [
@@ -63,20 +64,8 @@ export default function MobileHome() {
   const greeting = useSyncExternalStore(subscribe, getGreeting, getServerGreeting);
 
   function goToSavedPlace(kind: "home" | "work") {
-    try {
-      const saved = JSON.parse(localStorage.getItem("jaatri_saved_places") || "[]");
-      if (Array.isArray(saved)) {
-        const match = saved.find((place) => {
-          const label = String(place?.label ?? "").toLowerCase();
-          return label.includes(kind) || (kind === "work" && label.includes("office"));
-        });
-        if (typeof match?.address === "string" && match.address.trim()) {
-          router.push(bookingFor(match.address));
-          return;
-        }
-      }
-    } catch {}
-    router.push("/settings");
+    const address = readSavedPlaceShortcut(kind, localStorage);
+    router.push(address ? bookingFor(address) : "/settings#saved-places");
   }
 
   return (
