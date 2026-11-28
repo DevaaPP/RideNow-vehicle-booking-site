@@ -2,14 +2,15 @@ import type { ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 
 /** Native disclosure keeps optional choices keyboard-operable and preserves their inputs. */
-export function OptionalDetails({ title, description, children, initiallyOpen }: {
+export function OptionalDetails({ title, description, children, initiallyOpen, appearance }: {
   title: string;
   description?: string;
   children: ReactNode;
   initiallyOpen?: boolean;
+  appearance?: "quiet";
 }) {
   return (
-    <details open={initiallyOpen || undefined} className="group rounded-[10px] border border-[var(--border-default)] bg-[var(--surface-raised)]">
+    <details open={initiallyOpen || undefined} className={appearance === "quiet" ? "group rounded-2xl bg-[var(--surface-subtle)]" : "group rounded-[10px] border border-[var(--border-default)] bg-[var(--surface-raised)]"}>
       <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-[10px] px-3.5 py-2.5 text-left text-sm font-semibold hover:bg-[var(--surface-subtle)] [&::-webkit-details-marker]:hidden">
         <span>
           {title}

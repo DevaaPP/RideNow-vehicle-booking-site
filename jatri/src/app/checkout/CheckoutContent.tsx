@@ -55,7 +55,6 @@ export default function CheckoutContent() {
   const dropParam      = params.get("drop")      || "";
   const vehicleParam   = params.get("vehicle")   || "";
   const vehicleIdParam = params.get("vehicleId") || undefined;
-  const mobileParam    = params.get("mobileNumber") || "";
   const driverIdParam  = params.get("driverId")  || undefined;
   const pickupLatParam = params.get("pickupLat") ? Number(params.get("pickupLat")) : null;
   const pickupLngParam = params.get("pickupLng") ? Number(params.get("pickupLng")) : null;
@@ -74,7 +73,6 @@ export default function CheckoutContent() {
   const [vehicle,      setVehicle]      = useState(vehicleParam || "car");
   const [vehicleId,    setVehicleId]    = useState<string | undefined>(vehicleIdParam);
   const [fare,         setFare]         = useState(0);
-  const [mobileNumber, setMobileNumber] = useState(mobileParam);
   const [driverId,     setDriverId]     = useState<string | undefined>(driverIdParam);
   const [pickupLat,    setPickupLat]    = useState<number | null>(pickupLatParam);
   const [pickupLng,    setPickupLng]    = useState<number | null>(pickupLngParam);
@@ -216,7 +214,6 @@ export default function CheckoutContent() {
           if (draft.drop && draft.drop !== "Drop Location") setDrop(draft.drop);
           if (draft.vehicle) setVehicle(draft.vehicle);
           if (draft.vehicleId) setVehicleId(draft.vehicleId);
-          if (draft.mobileNumber) setMobileNumber(draft.mobileNumber);
           if (draft.driverId) setDriverId(draft.driverId);
           if (typeof draft.pickupLat === "number") setPickupLat(draft.pickupLat);
           if (typeof draft.pickupLng === "number") setPickupLng(draft.pickupLng);
@@ -248,15 +245,6 @@ export default function CheckoutContent() {
       setIsHydrated(true);
     }
   }, []);
-
-  // Sync mobile number with Redux user profile if not yet populated
-  useEffect(() => {
-    if (!mobileNumber && userData?.mobileNumber) {
-      const cleaned = userData.mobileNumber.replace(/\D/g, "");
-      const tenDigits = cleaned.length >= 10 ? cleaned.slice(-10) : cleaned;
-      setMobileNumber(tenDigits);
-    }
-  }, [userData, mobileNumber]);
 
   /* Fetch Wallet Balance */
   useEffect(() => {
@@ -359,7 +347,6 @@ export default function CheckoutContent() {
     }
 
     if (userData && (!userData.mobileNumber || !userData.isMobileVerified)) {
-      setBookingError("Please verify your WhatsApp mobile number before confirming your ride.");
       window.dispatchEvent(new CustomEvent("open-phone-link-modal"));
       return;
     }
@@ -386,7 +373,6 @@ export default function CheckoutContent() {
           vehicle,
           vehicleId,
           expectedFare: activeQuote.breakdown.totalFare,
-          mobileNumber: mobileNumber || userData?.mobileNumber || "",
           driverId,
           pickupLat,
           pickupLng,
@@ -425,7 +411,6 @@ export default function CheckoutContent() {
       }
 
       if (res.status === 403 && data.requiresPhoneVerification) {
-        setBookingError(data.message || "Please verify your WhatsApp mobile number to proceed.");
         window.dispatchEvent(new CustomEvent("open-phone-link-modal"));
         return;
       }
@@ -854,7 +839,6 @@ export default function CheckoutContent() {
           dropLat,
           dropLng,
           distanceKm,
-          mobileNumber,
           isScheduled,
           scheduledTime: scheduledPickupTime,
           stops,

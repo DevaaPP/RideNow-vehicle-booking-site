@@ -14,9 +14,8 @@ import {
   UserPlus, Check, Package, Sparkles, SlidersHorizontal, AlertTriangle, Loader2,
   Plane, Train, Building2, HeartPulse, AlertCircle, RotateCcw,
   ArrowDownUp, Settings, FileText, GripVertical,
-  LogIn, Minus
+  LogIn
 } from "lucide-react";
-import { HomeIcon } from "@/shared/components/icons/AppIcons";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -112,13 +111,6 @@ export default function BookPage() {
 
   const isAuthenticated = Boolean(userData || session?.user);
 
-  // Prompt unauthenticated users to sign in when opening the booking page
-  useEffect(() => {
-    if (sessionStatus === "unauthenticated" && !isAuthenticated) {
-      setShowAuthModal(true);
-    }
-  }, [sessionStatus, isAuthenticated]);
-
   // Seamless checkout transition if sign-in occurred right after clicking confirm
   useEffect(() => {
     if (pendingCheckoutRef.current && (userData || session?.user)) {
@@ -138,7 +130,6 @@ export default function BookPage() {
 
   const [vehicle,  setVehicle]  = useState<VehicleType>("car");
   const [serviceMode, setServiceMode] = useState<ServiceMode>("passenger");
-  const [mobile,   setMobile]   = useState("");
 
   /* ── GOODS TRANSPORT (LOGISTICS) CARGO STATE ── */
   const [cargoType, setCargoType] = useState<string>("Boxes & Cartons");
@@ -221,25 +212,9 @@ export default function BookPage() {
     fetchFamily();
   }, []);
 
-  const handleSelectRider = (member: any | null) => {
-    setSelectedFamilyMember(member);
-    if (member?.phone) {
-      const cleaned = member.phone.replace(/\D/g, "");
-      const tenDigits = cleaned.length >= 10 ? cleaned.slice(-10) : cleaned;
-      setMobile(tenDigits);
-    } else if (!member && userData?.mobileNumber) {
-      const cleaned = userData.mobileNumber.replace(/\D/g, "");
-      const tenDigits = cleaned.length >= 10 ? cleaned.slice(-10) : cleaned;
-      setMobile(tenDigits);
-    }
-  };
+  const handleSelectRider = (member: any | null) => setSelectedFamilyMember(member);
 
   useEffect(() => {
-    if (userData?.mobileNumber && !mobile) {
-      const cleaned = userData.mobileNumber.replace(/\D/g, "");
-      const tenDigits = cleaned.length >= 10 ? cleaned.slice(-10) : cleaned;
-      setMobile(tenDigits);
-    }
     if (userData?.isStudent !== undefined) {
       const studentVer = (userData as any).studentVerification;
       const isExpired = Boolean(
@@ -667,7 +642,6 @@ export default function BookPage() {
     pickup &&
     drop &&
     vehicle &&
-    mobile.length === 10 &&
     pickupLat &&
     pickupLng &&
     dropLat &&
@@ -1033,7 +1007,6 @@ export default function BookPage() {
       const draftVehicle = urlParams.get("vehicle") || draft?.vehicle;
       const rawVehicle = draftVehicle === "intercity" ? "car" : draftVehicle;
       const v = typeof rawVehicle === "string" && Object.hasOwn(VEHICLE_OPTIONS, rawVehicle) ? rawVehicle as VehicleType : null;
-      const m = urlParams.get("mobileNumber") || draft?.mobileNumber || draft?.mobile;
       const readCoordinate = (key: "pickupLat" | "pickupLng" | "dropLat" | "dropLng", explicitStop: string | null) => {
         const value = urlParams.get(key);
         if (value !== null && value.trim()) {
@@ -1047,7 +1020,6 @@ export default function BookPage() {
       const dLat = readCoordinate("dropLat", urlDrop);
       const dLng = readCoordinate("dropLng", urlDrop);
 
-      if (m) setMobile(m);
       const category = urlParams.get("category") || draft?.category;
       const logistics = category === "trucks" || urlParams.get("serviceMode") === "logistics" ||
         (v !== null && VEHICLE_OPTIONS[v].serviceMode === "logistics");
@@ -1329,7 +1301,6 @@ export default function BookPage() {
       vehicle: currentBreakdown.vehicleType,
       fare: estFare,
       fareBreakdown: currentBreakdown,
-      mobileNumber: mobile,
       pickupLat,
       pickupLng,
       dropLat,
@@ -1929,8 +1900,8 @@ export default function BookPage() {
   );
 
   const renderRideSelection = () => (
-    <div className="space-y-4">
-      <div role="group" aria-label="Trip type" className="grid grid-cols-2 gap-1 rounded-[10px] border border-[var(--border-default)] bg-[var(--surface-subtle)] p-1">
+    <div className="space-y-3">
+      <div role="group" aria-label="Trip type" className="inline-flex max-w-full gap-1 rounded-full bg-[var(--surface-subtle)] p-1">
         <button
           type="button"
           aria-pressed={serviceMode === "passenger"}
@@ -1938,7 +1909,7 @@ export default function BookPage() {
             setServiceMode("passenger");
             if (vehicle === "loading" || vehicle === "truck") setVehicle("car");
           }}
-          className="flex min-h-11 items-center justify-center gap-2 rounded-[8px] border border-transparent px-2 text-sm font-semibold aria-pressed:border-[var(--text-primary)] aria-pressed:bg-[var(--surface-raised)]"
+          className="flex min-h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-[var(--text-secondary)] aria-pressed:text-[var(--text-primary)] aria-pressed:bg-[var(--surface-raised)]"
         >
           <Car size={16} aria-hidden="true" />
           Rides
@@ -1950,7 +1921,7 @@ export default function BookPage() {
             setServiceMode("logistics");
             if (vehicle !== "loading" && vehicle !== "truck") setVehicle("loading");
           }}
-          className="flex min-h-11 items-center justify-center gap-2 rounded-[8px] border border-transparent px-2 text-sm font-semibold aria-pressed:border-[var(--text-primary)] aria-pressed:bg-[var(--surface-raised)]"
+          className="flex min-h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-[var(--text-secondary)] aria-pressed:text-[var(--text-primary)] aria-pressed:bg-[var(--surface-raised)]"
         >
           <Package size={16} aria-hidden="true" />
           Cargo
@@ -1970,44 +1941,10 @@ export default function BookPage() {
         scheduledDateTime={scheduledDateTime}
       />
 
-      {/* Contact Mobile Input Row (Indian Standard) */}
-      <label className="block space-y-1.5 text-sm font-semibold">
-        <span>Contact number</span>
-        <span className="block text-xs font-normal text-[var(--text-secondary)]">Use the number your driver can reach.</span>
-        <span className="flex items-center gap-2.5 bg-[var(--surface-raised)] border border-[var(--border-default)] rounded-[8px] px-3.5 py-2 min-h-[46px] focus-within:border-[var(--border-interactive)] dark:focus-within:border-[var(--border-interactive)] transition-all">
-        <span className="text-xs sm:text-sm font-bold text-[var(--text-primary)] bg-[var(--surface-raised)] border border-[var(--border-default)] px-2 py-1 rounded-[6px] flex items-center gap-1 flex-shrink-0 select-none">
-          +91
-        </span>
-        <input
-          type="tel"
-          value={mobile}
-          onChange={(event) => {
-            const digits = event.target.value.replace(/\D/g, "");
-            const withoutPrefix = digits.length === 12 && digits.startsWith("91") ? digits.slice(2) : digits;
-            setMobile(withoutPrefix.slice(0, 10));
-          }}
-          aria-label="Contact number"
-          autoComplete="tel-national"
-          inputMode="numeric"
-          placeholder="10-digit mobile number"
-          className="flex-1 bg-transparent text-xs sm:text-sm font-bold text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] dark:placeholder:text-[var(--text-secondary)] tabular-nums min-w-0"
-        />
-        {mobile.length === 10 ? (
-          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--text-primary)] bg-[var(--surface-subtle)] px-2 py-0.5 rounded-[6px] border border-[var(--border-default)] dark:border-[var(--border-interactive)] flex-shrink-0">
-            <CheckCircle2 size={13} className="text-[var(--text-primary)] dark:text-[var(--text-primary)]" />
-            10 digits
-          </span>
-        ) : (
-          <span className="hidden shrink-0 text-[11px] font-medium text-[var(--text-secondary)] min-[380px]:inline">
-            10 digits required
-          </span>
-        )}
-        </span>
-      </label>
-
       <OptionalDetails
         title="Ride preferences"
-        description="Change pickup time or book for someone else"
+        description="Schedule, rider, driver preference and fare details"
+        appearance="quiet"
         initiallyOpen={bookingMode === "schedule" || Boolean(selectedFamilyMember)}
       >
       {/* Mode Switcher & Schedule Picker */}
@@ -2044,7 +1981,6 @@ export default function BookPage() {
         }}
         userData={userData}
       />
-      </OptionalDetails>
 
       {/* Recommended Pickup Selector UI */}
       {smartPickups.length > 0 && (
@@ -2083,6 +2019,117 @@ export default function BookPage() {
         </div>
       )}
 
+      {pickupLat && dropLat && (
+        <button type="button" onClick={() => setShowSmartAssistantModal(true)}
+          className="flex min-h-11 items-center gap-2 rounded-xl px-2 text-sm font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-subtle)]">
+          <Sparkles size={16} aria-hidden="true" /> Help me choose
+        </button>
+      )}
+
+      {/* 🛡️ DRIVER SAFETY PREFERENCE (ABOVE VEHICLE GRID) */}
+      {serviceMode === "passenger" && (
+        <div className="space-y-2">
+          <DriverPreferenceSelector
+            value={driverPreference}
+            onChange={setDriverPreference}
+            womenDriversCount={womenDriversCount}
+          />
+          {driverPreference === "woman" && womenDriversCount === 0 && (
+            <div className="mt-2.5 p-2.5 rounded-[8px] bg-[var(--surface-subtle)] border border-[var(--accent-vermilion)]/30 text-xs text-[var(--accent-vermilion)] flex items-start gap-2">
+              <AlertCircle size={14} className="shrink-0 mt-0.5" />
+              <div className="leading-snug">
+                <span className="font-bold">No verified women drivers online nearby right now.</span>{" "}
+                <span>You can still select this preference (our dispatch engine will search for 3 minutes before prompting), or choose &quot;Any driver&quot; for instant pickup.</span>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Itemized Fare Receipt Accordion */}
+      <div className="space-y-2">
+        <button
+          type="button"
+          aria-expanded={showFareReceipt}
+          onClick={() => setShowFareReceipt(!showFareReceipt)}
+          className="w-full min-h-[44px] py-1 flex items-center justify-between gap-3 text-left cursor-pointer rounded-[8px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+        >
+          <div className="flex items-center gap-2.5">
+            <div className="grid size-7 shrink-0 place-items-center text-[var(--text-secondary)]">
+              <FileText size={14} />
+            </div>
+            <div>
+              <span className="text-sm font-semibold text-[var(--text-primary)] block leading-tight">
+                Fare Breakdown
+              </span>
+              <span className="text-[11px] text-[var(--text-secondary)] font-medium">Estimate only · final quote at checkout</span>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 text-[var(--text-primary)] text-base sm:text-lg font-black tabular-nums">
+            <span>₹{currentBreakdown.totalFare}</span>
+            {showFareReceipt ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+          </div>
+        </button>
+
+        <AnimatePresence>
+          {showFareReceipt && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              className="pt-2.5 border-t border-[var(--border-default)] space-y-2 text-xs text-[var(--text-secondary)] font-medium"
+            >
+              <div className="flex justify-between">
+                <span>Base Fare</span>
+                <span className="font-bold text-[var(--text-primary)]">₹{currentBreakdown.baseFare}</span>
+              </div>
+              <div className="flex justify-between text-[11px]">
+                <span>Distance Fare ({currentBreakdown.distanceKm} km × ₹{currentBreakdown.pricePerKm}/km)</span>
+                <span className="font-bold text-[var(--text-primary)]">₹{currentBreakdown.distanceFare}</span>
+              </div>
+              {currentBreakdown.surgeAmount !== 0 && (
+                <div className="flex justify-between text-[11px] text-[var(--accent-gold)] font-bold">
+                  <span>Rate adjustment ({currentBreakdown.surgeMultiplier}×)</span>
+                  <span>{currentBreakdown.surgeAmount < 0 ? "−" : "+"}₹{Math.abs(currentBreakdown.surgeAmount)}</span>
+                </div>
+              )}
+              <div className="flex justify-between text-[11px]">
+                <span>Platform Tech Fee</span>
+                <span className="font-bold text-[var(--text-primary)]">₹{currentBreakdown.platformFee}</span>
+              </div>
+              <div className="flex justify-between text-[11px]">
+                <span>GST ({new Intl.NumberFormat("en-IN", { style: "percent", maximumFractionDigits: 2 }).format(currentBreakdown.taxRate)})</span>
+                <span className="font-bold text-[var(--text-primary)]">₹{currentBreakdown.taxes}</span>
+              </div>
+              {currentBreakdown.isStudentDiscountApplied && (
+                <div className="flex justify-between text-[11px] text-[var(--text-primary)] font-bold pt-1 border-t border-[var(--border-default)] dark:border-[var(--border-interactive)]/50">
+                  <span>🎓 Student Pass Discount (-10%)</span>
+                  <span>-₹{currentBreakdown.studentDiscount}</span>
+                </div>
+              )}
+              {!!currentBreakdown.roundingAdjustment && (
+                <div className="flex justify-between">
+                  <span>Rounding</span>
+                  <span>{currentBreakdown.roundingAdjustment < 0 ? "−" : "+"}₹{Math.abs(currentBreakdown.roundingAdjustment)}</span>
+                </div>
+              )}
+              <div className="pt-2 border-t border-dashed border-[var(--border-default)] flex flex-col gap-1 text-[10px] text-[var(--text-secondary)] sm:flex-row sm:items-center sm:justify-between">
+                <span>Payment Accepted:</span>
+                <span className="font-bold text-[var(--text-primary)]">⚡ UPI (GPay/PhonePe) • Cash • Card</span>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+
+      <div className="flex min-h-11 items-center justify-between gap-2">
+        <span className="flex min-w-0 items-center gap-2 text-sm font-semibold">
+          <GraduationCap size={17} aria-hidden="true" /> {isStudent ? "Student Pass applied" : "Student Pass · 10% off"}
+        </span>
+        {!isStudent && <button type="button" onClick={() => setShowStudentForm(true)}
+          className="min-h-11 rounded-xl px-3 text-sm font-semibold underline underline-offset-4">Verify</button>}
+      </div>
+      </OptionalDetails>
       {/* ── GOODS TRANSPORT (LOGISTICS) DETAILS INPUTS ── */}
       {serviceMode === "logistics" && (
         <div className="bg-[var(--surface-raised)] border border-[var(--border-default)] rounded-2xl p-3.5 space-y-2.5">
@@ -2164,149 +2211,6 @@ export default function BookPage() {
         )}
       </AnimatePresence>
 
-      {/* ── SMART RIDE ASSISTANT ENTRY CARD ── */}
-      {pickupLat && dropLat && (
-        <div className="flex flex-col justify-between gap-3 rounded-[12px] border border-[var(--border-default)] bg-[var(--surface-subtle)] p-3.5 sm:flex-row sm:items-center">
-          <div className="min-w-0">
-            <span className="text-[10px] font-black uppercase tracking-wider text-[var(--text-primary)] flex items-center gap-1.5">
-              <Sparkles size={13} aria-hidden="true" />
-              Not sure which ride to choose?
-            </span>
-            <p className="text-xs text-[var(--text-secondary)] font-medium mt-0.5">
-              Let Jaatri find the right ride for your {effectiveDistance ? `${effectiveDistance} km ` : ""}journey.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowSmartAssistantModal(true)}
-            className="w-full sm:w-auto px-3.5 py-2 bg-[var(--brand-primary)] hover:bg-[var(--brand-strong)] text-[var(--on-primary)] rounded-[8px] text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 transition cursor-pointer min-h-[44px] touch-manipulation active:scale-[0.99]"
-          >
-            <Sparkles size={14} />
-            <span>Help me choose</span>
-          </button>
-        </div>
-      )}
-
-      {/* 🛡️ DRIVER SAFETY PREFERENCE (ABOVE VEHICLE GRID) */}
-      {serviceMode === "passenger" && (
-        <div className="bg-[var(--surface-subtle)] dark:bg-[var(--surface-subtle)] border border-[var(--border-default)] rounded-[12px] p-3.5 mb-1">
-          <DriverPreferenceSelector
-            value={driverPreference}
-            onChange={setDriverPreference}
-            womenDriversCount={womenDriversCount}
-          />
-          {driverPreference === "woman" && womenDriversCount === 0 && (
-            <div className="mt-2.5 p-2.5 rounded-[8px] bg-[var(--surface-subtle)] border border-[var(--accent-vermilion)]/30 text-xs text-[var(--accent-vermilion)] flex items-start gap-2">
-              <AlertCircle size={14} className="shrink-0 mt-0.5" />
-              <div className="leading-snug">
-                <span className="font-bold">No verified women drivers online nearby right now.</span>{" "}
-                <span>You can still select this preference (our dispatch engine will search for 3 minutes before prompting), or choose &quot;Any driver&quot; for instant pickup.</span>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Itemized Fare Receipt Accordion */}
-      <div className="bg-[var(--surface-raised)] border border-[var(--border-default)] rounded-[10px] p-3.5 space-y-2 shadow-xs">
-        <button
-          type="button"
-          aria-expanded={showFareReceipt}
-          onClick={() => setShowFareReceipt(!showFareReceipt)}
-          className="w-full min-h-[44px] py-1 flex items-center justify-between gap-3 text-left cursor-pointer rounded-[8px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-        >
-          <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-[8px] bg-[var(--surface-raised)] border border-[var(--border-default)] flex items-center justify-center text-[var(--text-primary)] flex-shrink-0">
-              <FileText size={14} />
-            </div>
-            <div>
-              <span className="text-xs sm:text-sm font-bold uppercase tracking-wide text-[var(--text-primary)] block leading-tight">
-                Fare Breakdown
-              </span>
-              <span className="text-[11px] text-[var(--text-secondary)] font-medium">Estimate only · final quote at checkout</span>
-            </div>
-          </div>
-          <div className="flex items-center gap-1.5 text-[var(--text-primary)] text-base sm:text-lg font-black tabular-nums">
-            <span>₹{currentBreakdown.totalFare}</span>
-            {showFareReceipt ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-          </div>
-        </button>
-
-        <AnimatePresence>
-          {showFareReceipt && (
-            <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: "auto" }}
-              exit={{ opacity: 0, height: 0 }}
-              className="pt-2.5 border-t border-[var(--border-default)] space-y-2 text-xs text-[var(--text-secondary)] font-medium"
-            >
-              <div className="flex justify-between">
-                <span>Base Fare</span>
-                <span className="font-bold text-[var(--text-primary)]">₹{currentBreakdown.baseFare}</span>
-              </div>
-              <div className="flex justify-between text-[11px]">
-                <span>Distance Fare ({currentBreakdown.distanceKm} km × ₹{currentBreakdown.pricePerKm}/km)</span>
-                <span className="font-bold text-[var(--text-primary)]">₹{currentBreakdown.distanceFare}</span>
-              </div>
-              {currentBreakdown.surgeAmount !== 0 && (
-                <div className="flex justify-between text-[11px] text-[var(--accent-gold)] font-bold">
-                  <span>Rate adjustment ({currentBreakdown.surgeMultiplier}×)</span>
-                  <span>{currentBreakdown.surgeAmount < 0 ? "−" : "+"}₹{Math.abs(currentBreakdown.surgeAmount)}</span>
-                </div>
-              )}
-              <div className="flex justify-between text-[11px]">
-                <span>Platform Tech Fee</span>
-                <span className="font-bold text-[var(--text-primary)]">₹{currentBreakdown.platformFee}</span>
-              </div>
-              <div className="flex justify-between text-[11px]">
-                <span>GST ({new Intl.NumberFormat("en-IN", { style: "percent", maximumFractionDigits: 2 }).format(currentBreakdown.taxRate)})</span>
-                <span className="font-bold text-[var(--text-primary)]">₹{currentBreakdown.taxes}</span>
-              </div>
-              {currentBreakdown.isStudentDiscountApplied && (
-                <div className="flex justify-between text-[11px] text-[var(--text-primary)] font-bold pt-1 border-t border-[var(--border-default)] dark:border-[var(--border-interactive)]/50">
-                  <span>🎓 Student Pass Discount (-10%)</span>
-                  <span>-₹{currentBreakdown.studentDiscount}</span>
-                </div>
-              )}
-              {!!currentBreakdown.roundingAdjustment && (
-                <div className="flex justify-between">
-                  <span>Rounding</span>
-                  <span>{currentBreakdown.roundingAdjustment < 0 ? "−" : "+"}₹{Math.abs(currentBreakdown.roundingAdjustment)}</span>
-                </div>
-              )}
-              <div className="pt-2 border-t border-dashed border-[var(--border-default)] flex flex-col gap-1 text-[10px] text-[var(--text-secondary)] sm:flex-row sm:items-center sm:justify-between">
-                <span>Payment Accepted:</span>
-                <span className="font-bold text-[var(--text-primary)]">⚡ UPI (GPay/PhonePe) • Cash • Card</span>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-
-      {/* Student Pass Banner & Verification Modal */}
-      <div className="p-3 bg-[var(--brand-primary)] dark:bg-[var(--surface-subtle)] text-white rounded-[10px] border border-[var(--border-interactive)] dark:border-[var(--border-default)] flex items-center justify-between shadow-xs">
-        <div className="flex items-center gap-2.5">
-          <div className="w-7 h-7 rounded-[8px] bg-[var(--surface-subtle)] text-amber-400 flex items-center justify-center border border-[var(--border-interactive)]/40 dark:border-[var(--border-default)] flex-shrink-0">
-            <GraduationCap size={15} />
-          </div>
-          <div>
-            <p className="text-xs sm:text-sm font-bold tracking-tight text-[var(--on-primary)]">Student Pass (10% OFF)</p>
-            <p className="text-[11px] text-[var(--on-primary)] font-medium">
-              {isStudent ? "Active & Applied" : "Save 10% with college email"}
-            </p>
-          </div>
-        </div>
-        {!isStudent && (
-          <button
-            type="button"
-            onClick={() => setShowStudentForm(true)}
-            className="min-h-11 px-2.5 py-1 bg-[var(--accent-mint)] text-[#142238] font-semibold text-xs rounded-[6px] transition cursor-pointer shadow-xs"
-          >
-            Verify
-          </button>
-        )}
-      </div>
-
       <StudentPassModal
         isOpen={showStudentForm}
         onClose={() => setShowStudentForm(false)}
@@ -2330,30 +2234,27 @@ export default function BookPage() {
       ? "Add your destination."
       : routeDistance === -1
       ? "No road connection found. Try another location."
-      : mobile.length !== 10
-      ? "Enter a 10-digit contact number to continue."
       : !distanceValidity.valid
       ? distanceValidity.message
       : !isScheduleValid
       ? "Choose a pickup time at least 25 minutes ahead."
       : "Complete the pickup, destination, and any added stops.";
 
+    if (!hasRoute) return null;
     return (
-      <div className="shrink-0 border-t border-[var(--border-default)] bg-[var(--surface-raised)] px-3 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] md:px-4 xl:px-6">
-        {hasRoute && routeDistance !== -1 && distanceValidity.valid && (
-          <div className="mb-2 flex min-w-0 items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
-            <span className="min-w-0">Estimated fare <span className="text-[var(--text-primary)]">· {selectedLabel}</span></span>
-            <strong className="shrink-0 text-sm font-semibold tabular-nums text-[var(--text-primary)]">₹{currentBreakdown.totalFare.toLocaleString("en-IN")}</strong>
-          </div>
-        )}
+      <div className="shrink-0 bg-[var(--surface-raised)] px-3 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] md:px-4 xl:px-6">
         <button
           type="button"
           disabled={!canContinue}
           onClick={handleConfirmRide}
-          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-[8px] border border-[var(--border-interactive)] bg-[var(--action-bg)] px-3 py-2 text-sm font-semibold text-[var(--action-fg)] hover:brightness-95 disabled:cursor-not-allowed disabled:border-[var(--border-default)] disabled:bg-[var(--surface-subtle)] disabled:text-[var(--text-secondary)]"
+          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--action-bg)] px-3 py-2 text-sm font-semibold text-[var(--action-fg)] hover:brightness-95 disabled:cursor-not-allowed disabled:bg-[var(--surface-subtle)] disabled:text-[var(--text-secondary)]"
         >
           <span>{!hasRoute ? "Choose a destination" : bookingMode === "schedule" ? "Review scheduled ride" : `Review ${selectedLabel}`}</span>
-          <ArrowRight size={16} aria-hidden="true" className="shrink-0" />
+          {routeDistance !== -1 && distanceValidity.valid && (
+            <span className="ml-1 whitespace-nowrap font-semibold tabular-nums">
+              <span className="sr-only">Estimated fare </span>· ₹{currentBreakdown.totalFare.toLocaleString("en-IN")}
+            </span>
+          )}
         </button>
         {hasRoute && !canContinue && (
           <p role="status" className="mt-1.5 text-xs text-[var(--text-secondary)]">{blockReason}</p>
@@ -2562,27 +2463,6 @@ export default function BookPage() {
           /* Mobile Fullscreen Map with Non-Colliding Bottom Sheet Overlay */
           <div className="relative w-full h-[100dvh] overflow-hidden">
             <h1 className="sr-only">Plan your trip</h1>
-            {/* Floating Top-Left Home / Back CTA over Mobile Map */}
-            <div className="absolute top-3 left-3 z-30 flex items-center gap-1.5 pointer-events-auto">
-              <Link
-                href="/" prefetch={true}
-                className="min-h-[44px] px-3 bg-[var(--surface-raised)] hover:bg-[var(--surface-subtle)] text-[var(--text-primary)] border border-[var(--border-default)] rounded-[8px] flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider transition"
-                title="Home"
-              >
-                <HomeIcon size={13} />
-                <span>Home</span>
-              </Link>
-              <button
-                type="button"
-                onClick={() => router.back()}
-                className="min-w-[44px] min-h-[44px] bg-[var(--surface-raised)] hover:bg-[var(--surface-subtle)] text-[var(--text-primary)] border border-[var(--border-default)] rounded-[8px] flex items-center justify-center transition"
-                title="Back"
-                aria-label="Go back"
-              >
-                <ArrowLeft size={14} />
-              </button>
-            </div>
-
             {/* Floating Top-Right Sign In CTA for Mobile when unauthenticated */}
             {!isAuthenticated && sessionStatus !== "loading" && (
               <button
@@ -2627,10 +2507,10 @@ export default function BookPage() {
                   height: mobileSheetState === "up" ? "88dvh" : mobileSheetState === "down" ? 64 : "65dvh",
                 }}
                 transition={prefersReducedMotion ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 36 }}
-                className="pointer-events-auto flex flex-col overflow-hidden rounded-t-[16px] border-t border-[var(--border-default)] bg-[var(--surface-raised)]"
+                className="pointer-events-auto flex flex-col overflow-hidden rounded-t-[26px] bg-[var(--surface-raised)] shadow-[0_-8px_30px_rgba(0,0,0,0.14)]"
               >
                 <div
-                  className="flex shrink-0 touch-none items-center justify-between gap-1 border-b border-[var(--border-default)] px-2 py-1.5"
+                  className="flex shrink-0 touch-none items-center justify-between gap-1 px-3 pt-1.5"
                   onTouchStart={(event) => {
                     const touch = event.touches[0];
                     if (touch) sheetGesture.current = { y: touch.clientY, time: Date.now() };
@@ -2651,11 +2531,11 @@ export default function BookPage() {
                     type="button"
                     aria-expanded={mobileSheetState !== "down"}
                     ref={sheetControlRef}
-                    aria-label={mobileSheetState === "down" ? "Show ride options" : mobileSheetState === "up" ? "Show more map" : "Expand ride options"}
-                    onClick={() => setMobileSheetState((prev) => prev === "down" ? "up" : prev === "up" ? "half" : "up")}
-                    className="grid size-11 shrink-0 place-items-center rounded-[8px] border border-[var(--border-default)]"
+                    aria-label={mobileSheetState === "down" ? "Show ride options" : "Show more map"}
+                    onClick={() => setMobileSheetState((prev) => prev === "down" ? "up" : "down")}
+                    className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-[var(--surface-subtle)]"
                   >
-                    {mobileSheetState === "up" ? <ChevronDown size={17} aria-hidden="true" /> : <ChevronUp size={17} aria-hidden="true" />}
+                    {mobileSheetState !== "down" ? <ChevronDown size={17} aria-hidden="true" /> : <ChevronUp size={17} aria-hidden="true" />}
                   </button>
                   <div className="flex min-w-0 flex-1 items-center justify-center gap-1 text-xs font-medium">
                     <span className="truncate">{pickup.split(",")[0]}</span>
@@ -2673,24 +2553,13 @@ export default function BookPage() {
                       >
                         {isEditingRoute ? "Done" : "Edit route"}
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          sheetControlRef.current?.focus({ preventScroll: true });
-                          setMobileSheetState("down");
-                        }}
-                        aria-label="Minimize ride options"
-                        className="grid size-11 shrink-0 place-items-center rounded-[8px] border border-[var(--border-default)]"
-                      >
-                        <Minus size={16} aria-hidden="true" />
-                      </button>
                     </>
                   )}
                 </div>
                 {mobileSheetState !== "down" && (
                   <>
                     <div tabIndex={0} role="region" aria-label="Ride booking details" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-2.5 [scroll-padding-block:0.75rem]">
-                      <div className="mb-3"><FlowSteps label="Booking progress" steps={bookingSteps} current={1} /></div>
+
                       {isEditingRoute && <div className="mb-3 border-b border-[var(--border-default)] pb-3">{renderLocationInputs()}</div>}
                       {renderRideSelection()}
                     </div>

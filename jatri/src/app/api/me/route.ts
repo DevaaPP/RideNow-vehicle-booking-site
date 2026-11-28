@@ -122,7 +122,7 @@ export async function PATCH(req: NextRequest) {
             );
         }
 
-        const { name, mobileNumber } = await req.json();
+        const { name } = await req.json();
         if (!name) {
             return NextResponse.json(
                 { message: "Name is required" },
@@ -136,7 +136,7 @@ export async function PATCH(req: NextRequest) {
 
         const user = await User.findOneAndUpdate(
             query,
-            { name, mobileNumber },
+            { $set: { name } },
             { new: true }
         ).select("-password");
 
