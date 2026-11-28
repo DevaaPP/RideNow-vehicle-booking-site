@@ -24,6 +24,7 @@ export async function rematchBooking(
         excludeDriverIds: [...excluded],
         driverPreference: booking.driverPreference || "any",
         passengerId: booking.user,
+        matchingPolicyVersion: booking.matchingPolicyVersion || "v1",
         maxCandidates: 5,
       })
     : null;

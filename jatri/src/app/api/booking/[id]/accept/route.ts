@@ -9,8 +9,10 @@ import Booking from "@/models/booking.model";
 import User from "@/models/user.model";
 import Vehicle from "@/models/vehicle.model";
 import Wallet from "@/models/wallet.model";
-import { transitionBookingState } from "@/lib/bookingStateMachine";
+import { currentH3Offer, transitionBookingState } from "@/lib/bookingStateMachine";
 import { generateSecureOtp } from "@/lib/cryptoOtp";
+import { DISPATCH_FRESHNESS_MS, H3_DISPATCH_POLICY } from "@/lib/dispatchRanking";
+import { h3VehicleQuery } from "@/lib/h3DriverMatching";
 import { MAX_ALLOWED_PLATFORM_DUES } from "@/lib/driverMatchingEngine";
 
 export async function POST(
@@ -33,7 +35,7 @@ export async function POST(
   const actorRole = userRole === "admin" ? "admin" : "driver";
   const actorId = session.user.id;
 
-  const existingBooking = await Booking.findById(id).select("paymentStatus fare pickupOtp driver status candidateDrivers cancelledDriverIds currentDriverIndex updatedAt user driverPreference");
+  const existingBooking = await Booking.findById(id).select("paymentStatus fare pickupOtp driver status candidateDrivers cancelledDriverIds currentDriverIndex updatedAt createdAt user driverPreference matchingPolicyVersion dispatchSearchStartedAt dispatchAttemptStartedAt fareBreakdown vehicle");
   if (!existingBooking) {
     return NextResponse.json({ message: "Booking not found" }, { status: 404 });
   }
@@ -57,12 +59,15 @@ export async function POST(
     return NextResponse.json({ message: "This ride is no longer available to accept." }, { status: 409 });
   }
 
+  const h3Offer = existingBooking.matchingPolicyVersion === H3_DISPATCH_POLICY;
+
   // 1.5. Candidate Driver Verification: Ensure this driver was offered/dispatched this ride
   if (actorRole === "driver" && actorId) {
     const candidates: string[] = (existingBooking.candidateDrivers || []).map((c: any) => c.toString());
     const excluded = (existingBooking.cancelledDriverIds || []).map(String);
-    const previouslyOffered = candidates.includes(actorId) || existingBooking.driver?.toString() === actorId
-      || (!existingBooking.driver && candidates.length === 0);
+    const previouslyOffered = h3Offer ? currentH3Offer(existingBooking, actorId)
+      : candidates.includes(actorId) || existingBooking.driver?.toString() === actorId ||
+        (!existingBooking.driver && candidates.length === 0);
     if (excluded.includes(actorId) || !previouslyOffered) {
       return NextResponse.json(
         {
@@ -75,9 +80,18 @@ export async function POST(
 
     // 1.6. Women's Safety Matching Invariants Revalidation
     const [acceptingDriver, passengerUser] = await Promise.all([
-      User.findById(actorId).select("safetyMatching driverPassengerPolicy").lean(),
+      User.findById(actorId).select("safetyMatching driverPassengerPolicy isOnline vendorStatus isVendorBlocked lastLocationUpdate lastHeartbeat dispatchBlockedUntil").lean(),
       User.findById((existingBooking as any).user).select("safetyMatching").lean(),
     ]);
+
+    const freshnessLimit = Date.now() - DISPATCH_FRESHNESS_MS;
+    if (h3Offer && (!acceptingDriver?.isOnline || acceptingDriver.vendorStatus !== "approved" ||
+        acceptingDriver.isVendorBlocked || !acceptingDriver.lastLocationUpdate ||
+        new Date(acceptingDriver.lastLocationUpdate).getTime() < freshnessLimit ||
+        (acceptingDriver.lastHeartbeat && new Date(acceptingDriver.lastHeartbeat).getTime() < freshnessLimit) ||
+        (acceptingDriver.dispatchBlockedUntil && new Date(acceptingDriver.dispatchBlockedUntil) > new Date()))) {
+      return NextResponse.json({ message: "Go online and refresh your location before accepting a new offer." }, { status: 409 });
+    }
 
     const driverIsVerified = isDriverVerifiedWoman(acceptingDriver);
     const driverPolicy = ((acceptingDriver as any)?.driverPassengerPolicy || "all_eligible") as DriverPassengerPolicy;
@@ -176,7 +190,9 @@ export async function POST(
   if (actorId) {
     const [driverUser, driverVehicle] = await Promise.all([
       User.findById(actorId).select("mobileNumber name").lean(),
-      Vehicle.findOne({ owner: actorId, status: { $ne: "rejected" } }).select("_id").lean(),
+      Vehicle.findOne(h3Offer && actorRole === "driver"
+        ? { _id: existingBooking.vehicle, owner: actorId, ...h3VehicleQuery(existingBooking.fareBreakdown?.vehicleType || "car") }
+        : { owner: actorId, status: { $ne: "rejected" } }).select("_id").lean(),
     ]);
     if (driverUser?.mobileNumber) {
       driverPhone = driverUser.mobileNumber;
@@ -184,6 +200,10 @@ export async function POST(
     if (driverVehicle?._id) {
       driverVehicleId = driverVehicle._id;
     }
+  }
+
+  if (h3Offer && actorRole === "driver" && !driverVehicleId) {
+    return NextResponse.json({ message: "The vehicle on this offer is no longer available." }, { status: 409 });
   }
 
   const payload: any = {

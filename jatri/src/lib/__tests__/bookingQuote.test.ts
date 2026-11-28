@@ -160,6 +160,28 @@ describe("server fare quote and booking", () => {
     }));
   });
 
+  it("persists the H3 queue but sends the first offer only, without rider verification secrets", async () => {
+    mocks.match.mockResolvedValue({ success: true, matchingPolicyVersion: "h3-v1", candidates: [
+      { driverId: "test-driver", vehicleId: "test-vehicle" },
+      { driverId: "queued-driver-2", vehicleId: "vehicle-2" },
+      { driverId: "queued-driver-3", vehicleId: "vehicle-3" },
+    ] });
+    const quoteResponse = await requestQuote(makeRequest("/api/booking/quote", route));
+    const { quote } = await quoteResponse.json();
+    const created = await createBooking(makeRequest("/api/booking/create", { ...route, expectedFare: quote.breakdown.totalFare }));
+    expect(created.status).toBe(201);
+    expect(mocks.bookingCreate).toHaveBeenCalledWith(expect.objectContaining({
+      matchingPolicyVersion: "h3-v1", driver: "test-driver", vehicle: "test-vehicle", status: "requested",
+      fare: quote.breakdown.totalFare, candidateDrivers: ["test-driver", "queued-driver-2", "queued-driver-3"],
+      dispatchAttemptStartedAt: expect.any(Date), dispatchSearchStartedAt: expect.any(Date),
+    }));
+    expect(mocks.emit).toHaveBeenCalledTimes(1);
+    const [[offer]] = mocks.emit.mock.calls;
+    expect(offer).toMatchObject({ userId: "test-driver", event: "new-booking" });
+    expect(offer.data).not.toHaveProperty("pickupOtp");
+    expect(offer.data).not.toHaveProperty("shareToken");
+  });
+
   it("returns 401 before reading rates for an unauthenticated quote", async () => {
     mocks.authenticate.mockResolvedValue(null);
     const response = await requestQuote(makeRequest("/api/booking/quote", route));

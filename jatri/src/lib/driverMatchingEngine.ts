@@ -15,6 +15,9 @@ import { withoutRiderSecrets } from "@/lib/bookingPrivacy";
 import { emitSocketEvent } from "@/lib/socketServerEmit";
 import { evaluateSafetyMatch, isDriverVerifiedWoman, DriverPreference, DriverPassengerPolicy } from "@/lib/safetyMatching";
 
+import { H3_DISPATCH_POLICY, H3_SEARCH_QUEUE_LIMIT } from "@/lib/dispatchRanking";
+import { findH3Candidates } from "@/lib/h3DriverMatching";
+
 export const MAX_ALLOWED_PLATFORM_DUES = 300;
 
 export interface CandidateDriver {
@@ -23,6 +26,7 @@ export interface CandidateDriver {
   driverMobile: string;
   distanceKm: number;
   estimatedEtaMinutes: number;
+  etaSource?: "road_matrix" | "distance_estimate";
   vehicleId: Types.ObjectId;
   vehicleModel: string;
   vehicleNumber: string;
@@ -33,6 +37,7 @@ export interface MatchingResult {
   candidates: CandidateDriver[];
   totalEligibleFound: number;
   searchRadiusKm: number;
+  matchingPolicyVersion?: string;
   logs: string[];
 }
 
@@ -49,7 +54,7 @@ export interface EscalationResult {
 /**
  * Finds eligible, available, and online drivers ranked by distance to pickup.
  */
-export async function findEligibleCandidates(options: {
+export type MatchingOptions = {
   pickupLng: number;
   pickupLat: number;
   vehicleType: string;
@@ -58,7 +63,15 @@ export async function findEligibleCandidates(options: {
   maxCandidates?: number;
   driverPreference?: DriverPreference;
   passengerId?: string | Types.ObjectId;
-}): Promise<MatchingResult> {
+  matchingPolicyVersion?: string;
+  onlyDriverIds?: (string | Types.ObjectId)[];
+};
+
+export async function findEligibleCandidates(options: MatchingOptions): Promise<MatchingResult> {
+  const useH3 = options.matchingPolicyVersion == null
+    ? process.env.DISPATCH_H3_ENABLED === "true"
+    : options.matchingPolicyVersion === H3_DISPATCH_POLICY;
+  if (useH3) return findH3Candidates(options);
   const {
     pickupLng,
     pickupLat,
@@ -476,6 +489,10 @@ export async function escalateToNextCandidate(
       currentDriverIndex: latest?.currentDriverIndex || 0, message, retryable,
     };
   };
+  if (actor?.role === "driver" && currentDriverId !== actor.id &&
+      booking.matchingPolicyVersion === H3_DISPATCH_POLICY) {
+    return { ...unavailable("You no longer have this offer."), status: "forbidden" };
+  }
   if (actor?.role === "driver" && currentDriverId !== actor.id) {
     // An offer was also sent to this candidate. Declining it must not replace someone else's driver.
     const result = await Booking.findOneAndUpdate(
@@ -491,6 +508,7 @@ export async function escalateToNextCandidate(
     driverId: Types.ObjectId, driverMobileNumber: string, index: number,
     extra: { candidateDrivers?: Types.ObjectId[]; vehicle?: Types.ObjectId } = {},
   ): Promise<EscalationResult> => {
+    if (Date.now() >= searchDeadline) return unavailable("The driver search has ended.");
     const updated = await Booking.findOneAndUpdate(
       filter,
       {
@@ -521,27 +539,55 @@ export async function escalateToNextCandidate(
   };
 
   if (Date.now() < searchDeadline) {
-    for (let index = currentIndex + 1; index < candidates.length; index += 1) {
-      if (excludedIds.has(String(candidates[index]))) continue;
-      const nextDriver = await User.findById(candidates[index]).select("mobileNumber isOnline");
-      if (nextDriver?.isOnline) {
-        return dispatch(nextDriver._id, nextDriver.mobileNumber || "", index);
+    if (booking.matchingPolicyVersion === H3_DISPATCH_POLICY) {
+      const coordinates = booking.pickupLocation?.coordinates;
+      const queued = candidates.slice(currentIndex + 1).filter((id) => !excludedIds.has(String(id)));
+      if (coordinates?.length === 2 && queued.length > 0) {
+        const [pickupLng, pickupLat] = coordinates;
+        const recheck = await findEligibleCandidates({
+          pickupLng, pickupLat, maxRadiusKm: 30,
+          vehicleType: booking.fareBreakdown?.vehicleType || "car",
+          excludeDriverIds: [...excludedIds], onlyDriverIds: queued,
+          driverPreference: booking.driverPreference || "any", passengerId: booking.user,
+          matchingPolicyVersion: H3_DISPATCH_POLICY,
+        });
+        const byId = new Map(recheck.candidates.map((candidate) => [String(candidate.driverId), candidate]));
+        if (Date.now() < searchDeadline) {
+          // Recheck the remaining batch together without changing the original road-ETA ordering.
+          for (let index = currentIndex + 1; index < candidates.length; index += 1) {
+            const next = byId.get(String(candidates[index]));
+            if (next) return dispatch(next.driverId, next.driverMobile, index, { vehicle: next.vehicleId });
+          }
+        }
+      }
+    } else {
+      for (let index = currentIndex + 1; index < candidates.length; index += 1) {
+        if (excludedIds.has(String(candidates[index]))) continue;
+        const nextDriver = await User.findById(candidates[index]).select("mobileNumber isOnline");
+        if (nextDriver?.isOnline) {
+          return dispatch(nextDriver._id, nextDriver.mobileNumber || "", index);
+        }
       }
     }
 
-    if (booking.pickupLocation?.coordinates) {
+    const remainingSlots = booking.matchingPolicyVersion === H3_DISPATCH_POLICY
+      ? H3_SEARCH_QUEUE_LIMIT - candidates.length : undefined;
+    if (Date.now() < searchDeadline && booking.pickupLocation?.coordinates &&
+        (remainingSlots === undefined || remainingSlots > 0)) {
       const [pickupLng, pickupLat] = booking.pickupLocation.coordinates;
       const freshSweep = await findEligibleCandidates({
         pickupLng,
         pickupLat,
         vehicleType: booking.fareBreakdown?.vehicleType || "car",
         maxRadiusKm: 12,
+        ...(remainingSlots === undefined ? {} : { maxCandidates: remainingSlots }),
         excludeDriverIds: [...excludedIds, ...candidates.map(String)],
         driverPreference: booking.driverPreference || "any",
         passengerId: booking.user,
+        matchingPolicyVersion: booking.matchingPolicyVersion || "v1",
       });
       const replacement = freshSweep.candidates[0];
-      if (replacement) {
+      if (replacement && Date.now() < searchDeadline) {
         return dispatch(replacement.driverId, replacement.driverMobile, candidates.length, {
           candidateDrivers: [...candidates, ...freshSweep.candidates.map((candidate) => candidate.driverId)],
           vehicle: replacement.vehicleId,

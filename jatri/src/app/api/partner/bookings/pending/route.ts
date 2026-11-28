@@ -1,6 +1,8 @@
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
+import { H3_DISPATCH_POLICY } from "@/lib/dispatchRanking";
+import { DISPATCH_ATTEMPT_MS, DISPATCH_SEARCH_MS } from "@/lib/bookingStateMachine";
 import { dispatchOfferProjection } from "@/lib/bookingPrivacy";
 import { auth } from "@/auth";
 import connectDb from "@/lib/db";
@@ -42,10 +44,15 @@ export async function GET() {
     const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);
     const bookings = await Booking.find({
       $or: [
-        { candidateDrivers: driver._id },
-        { driver: driver._id },
+        {
+          matchingPolicyVersion: H3_DISPATCH_POLICY, driver: driver._id,
+          dispatchAttemptStartedAt: { $gt: new Date(Date.now() - DISPATCH_ATTEMPT_MS) },
+          dispatchSearchStartedAt: { $gt: new Date(Date.now() - DISPATCH_SEARCH_MS) },
+        },
+        { matchingPolicyVersion: { $ne: H3_DISPATCH_POLICY }, candidateDrivers: driver._id },
+        { matchingPolicyVersion: { $ne: H3_DISPATCH_POLICY }, driver: driver._id },
         // Preserve open matching only when no driver or candidates have been selected.
-        { driver: null, "candidateDrivers.0": { $exists: false } },
+        { matchingPolicyVersion: { $ne: H3_DISPATCH_POLICY }, driver: null, "candidateDrivers.0": { $exists: false } },
       ],
       status: { $in: ["requested", "searching_driver"] },
       cancelledDriverIds: { $ne: driver._id },

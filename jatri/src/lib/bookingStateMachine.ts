@@ -1,3 +1,4 @@
+import { H3_DISPATCH_POLICY } from "@/lib/dispatchRanking";
 ﻿/**
  * RideNow Booking State Machine (Phase 4 Core Architecture)
  * Enforces canonical state transitions, role-based authorization, idempotent state checks,
@@ -36,6 +37,13 @@ export function dispatchSnapshotFilter(booking: DispatchSnapshot) {
 
 export function dispatchSearchStartedAt(booking: Pick<IBooking, "dispatchSearchStartedAt" | "createdAt">) {
   return new Date(booking.dispatchSearchStartedAt || booking.createdAt || Date.now()).getTime();
+}
+
+export function currentH3Offer(booking: Pick<IBooking, "driver" | "createdAt" | "dispatchSearchStartedAt" | "dispatchAttemptStartedAt">, actorId: string, now = Date.now()) {
+  const start = dispatchSearchStartedAt(booking);
+  const attempt = booking.dispatchAttemptStartedAt ? new Date(booking.dispatchAttemptStartedAt).getTime() : NaN;
+  return booking.driver?.toString() === actorId &&
+    attempt <= now && now < Math.min(start + DISPATCH_SEARCH_MS, attempt + DISPATCH_ATTEMPT_MS);
 }
 
 export function canRematchBooking(status: BookingStatus, actor: "user" | "driver") {
@@ -237,9 +245,10 @@ export async function transitionBookingState(ctx: TransitionContext): Promise<Tr
     if (acceptingOffer) {
       const candidates = (currentBooking.candidateDrivers || []).map(String);
       const declined = (currentBooking.cancelledDriverIds || []).map(String);
-      const offered = candidates.includes(driverIdStr) ||
-        currentBooking.driver?.toString() === driverIdStr ||
-        (!currentBooking.driver && candidates.length === 0);
+      const offered = currentBooking.matchingPolicyVersion === H3_DISPATCH_POLICY
+        ? currentH3Offer(currentBooking, driverIdStr)
+        : candidates.includes(driverIdStr) || currentBooking.driver?.toString() === driverIdStr ||
+          (!currentBooking.driver && candidates.length === 0);
       if (!offered || declined.includes(driverIdStr)) {
         return {
           success: false,
@@ -366,11 +375,19 @@ export async function transitionBookingState(ctx: TransitionContext): Promise<Tr
   const unfulfilled = SEARCHING_BOOKING_STATUSES.includes(currentStatus) &&
     (targetStatus === "expired" || targetStatus === "no_drivers_available");
   const snapshot = expectedOffer ?? (unfulfilled ? currentBooking : undefined);
+  const h3Acceptance = actorRole === "driver" && currentBooking.matchingPolicyVersion === H3_DISPATCH_POLICY &&
+    snapshot === expectedOffer && expectedOffer && ["requested", "searching_driver"].includes(currentStatus) &&
+    ["driver_assigned", "awaiting_payment", "confirmed"].includes(targetStatus);
   const claim = async (session?: ClientSession) => Booking.findOneAndUpdate(
     {
       _id: bookingId,
       ...(snapshot ? dispatchSnapshotFilter(snapshot) : { status: currentStatus }),
       ...(unfulfilled ? { paymentStatus: currentBooking.paymentStatus } : {}),
+      ...(h3Acceptance ? {
+        matchingPolicyVersion: H3_DISPATCH_POLICY,
+        dispatchAttemptStartedAt: { $eq: currentBooking.dispatchAttemptStartedAt, $gt: new Date(Date.now() - DISPATCH_ATTEMPT_MS) },
+        dispatchSearchStartedAt: { $eq: currentBooking.dispatchSearchStartedAt, $gt: new Date(Date.now() - DISPATCH_SEARCH_MS) },
+      } : {}),
     },
     updateDoc,
     { new: true, ...(session ? { session } : {}) },
