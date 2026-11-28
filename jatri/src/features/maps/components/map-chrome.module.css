@@ -83,7 +83,7 @@
   border-radius: 8px;
   background: transparent;
 }
-button.locationMarker { min-inline-size: 44px; min-block-size: 44px; justify-content: flex-end; }
+button.locationMarker { min-inline-size: 44px; min-block-size: 44px; justify-content: flex-end; padding-block-end: 12px; }
 button.locationMarker:focus-visible { background: var(--surface-subtle); }
 .markerBadge {
   display: flex;

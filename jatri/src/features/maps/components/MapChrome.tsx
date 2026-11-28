@@ -154,10 +154,15 @@ export function makeLocationMarker(kind: "pickup" | "drop" | "stop", location?: 
   label.className = styles.markerText;
   label.textContent = address || name;
   badge.append(symbol, label);
-  const anchor = document.createElement("span");
-  anchor.className = styles.markerAnchor;
-  anchor.setAttribute("aria-hidden", "true");
-  el.append(badge, anchor);
+  el.append(badge);
+  // Booking endpoints are already identified by the blue map treatment.
+  // Keep point anchors for passive ride labels and intermediate stops only.
+  if (!onClick) {
+    const anchor = document.createElement("span");
+    anchor.className = styles.markerAnchor;
+    anchor.setAttribute("aria-hidden", "true");
+    el.append(anchor);
+  }
   return el;
 }
 
