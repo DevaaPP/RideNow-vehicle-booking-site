@@ -8,13 +8,14 @@ import {
   Clock,
   Navigation,
   MapPin,
-  ShieldAlert,
+
   AlertTriangle,
-  X,
-  Send,
+
+
   Loader2,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
+import TripIssueReport from "@/features/rides/components/TripIssueReport";
 import FareCollectionModal from "@/features/rides/components/FareCollectionModal";
 
 interface RideCompletedViewProps {
@@ -52,44 +53,6 @@ export default function RideCompletedView({ booking }: RideCompletedViewProps) {
       setRatingError(err.message || "Could not submit rating. Please try again.");
     } finally {
       setSubmittingRating(false);
-    }
-  };
-
-  /* Safety Incident Report Modal State */
-  const [showReportModal, setShowReportModal] = useState(false);
-  const [reportType, setReportType] = useState<string>("driver_misbehavior");
-  const [reportNotes, setReportNotes] = useState<string>("");
-  const [submittingReport, setSubmittingReport] = useState(false);
-  const [reportSubmitted, setReportSubmitted] = useState(false);
-
-  const handleReportSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!reportNotes.trim()) return;
-
-    try {
-      setSubmittingReport(true);
-      const res = await fetch("/api/safety/incident", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          bookingId: booking._id,
-          type: reportType,
-          description: reportNotes.trim(),
-        }),
-      });
-
-      if (res.ok) {
-        setReportSubmitted(true);
-        setTimeout(() => {
-          setShowReportModal(false);
-          setReportSubmitted(false);
-          setReportNotes("");
-        }, 2500);
-      }
-    } catch (err) {
-      console.error("Safety report error:", err);
-    } finally {
-      setSubmittingReport(false);
     }
   };
 
@@ -252,119 +215,10 @@ export default function RideCompletedView({ booking }: RideCompletedViewProps) {
           Book Another Ride
         </button>
 
-        {/* Safety & Incident Reporting Button */}
-        <button
-          type="button"
-          onClick={() => setShowReportModal(true)}
-          className="w-full mt-3 border border-[var(--border-default)] hover:border-[#142238] dark:hover:border-[#365671] bg-[var(--surface-raised)] text-[var(--text-secondary)] hover:text-[#142238] dark:hover:text-[#f3f8f6] font-semibold py-3 rounded-[8px] text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-        >
-          <ShieldAlert size={14} className="text-[var(--text-secondary)]" />
-          Report Safety Concern or Lost Item
-        </button>
+        <div className="mt-3">
+          <TripIssueReport bookingId={booking._id} triggerClassName="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-[8px] border border-[var(--border-interactive)] px-3 text-sm font-semibold text-[var(--text-secondary)]" />
+        </div>
       </div>
-
-      {/* SAFETY INCIDENT REPORT MODAL */}
-      <AnimatePresence>
-        {showReportModal && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4 backdrop-blur-sm"
-          >
-            <motion.div
-              initial={{ scale: 0.95, y: 10 }}
-              animate={{ scale: 1, y: 0 }}
-              exit={{ scale: 0.95, y: 10 }}
-              className="bg-[var(--surface-raised)] border border-[var(--border-default)] rounded-[16px] p-6 w-full max-w-md text-left shadow-2xl relative"
-            >
-              <button
-                type="button"
-                onClick={() => setShowReportModal(false)}
-                className="absolute top-4 right-4 text-[var(--text-secondary)] hover:text-[#142238] dark:hover:text-[#f3f8f6] transition-colors cursor-pointer"
-              >
-                <X size={18} />
-              </button>
-
-              <div className="flex items-center gap-2 mb-2 text-[#E34222] dark:text-[#E06A50]">
-                <ShieldAlert size={20} />
-                <h3 className="text-base font-bold text-[var(--text-primary)]">Trust & Safety Report</h3>
-              </div>
-              <p className="text-xs text-[var(--text-secondary)] mb-4">
-                This submits a report for in-app review. For immediate emergency help, call 112 directly.
-              </p>
-
-              {reportSubmitted ? (
-                <div className="py-6 flex flex-col items-center text-center">
-                  <CheckCircle2 size={36} className="text-emerald-700 dark:text-emerald-400 mb-2" />
-                  <p className="text-sm font-bold text-[var(--text-primary)]">Incident Report Filed</p>
-                  <p className="text-xs text-[var(--text-secondary)] mt-1">Our team is investigating and will follow up shortly.</p>
-                </div>
-              ) : (
-                <form onSubmit={handleReportSubmit} className="space-y-3.5">
-                  <div>
-                    <label className="text-[11px] font-bold text-[var(--text-secondary)] uppercase tracking-wider block mb-1.5">
-                      Issue Category
-                    </label>
-                    <select
-                      value={reportType}
-                      onChange={(e) => setReportType(e.target.value)}
-                      className="w-full bg-[var(--surface-raised)] border border-[var(--border-default)] text-[var(--text-primary)] text-xs rounded-[8px] p-3 outline-none focus:border-[#142238] dark:focus:border-[#365671]"
-                    >
-                      <option value="driver_misbehavior">Driver Behavior / Misconduct</option>
-                      <option value="accident">Accident or Rash Driving</option>
-                      <option value="overcharging">Fare or Cash Overcharging Dispute</option>
-                      <option value="route_deviation">Significant Unauthorized Route Deviation</option>
-                      <option value="other">Lost Item / Other Concern</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="text-[11px] font-bold text-[var(--text-secondary)] uppercase tracking-wider block mb-1.5">
-                      Describe What Happened
-                    </label>
-                    <textarea
-                      rows={3}
-                      value={reportNotes}
-                      onChange={(e) => setReportNotes(e.target.value)}
-                      placeholder="Please share details to help us investigate..."
-                      className="w-full bg-[var(--surface-raised)] border border-[var(--border-default)] text-[var(--text-primary)] text-xs rounded-[8px] p-3 outline-none focus:border-[#142238] dark:focus:border-[#365671] resize-none placeholder-[#929D93]"
-                      required
-                    />
-                  </div>
-
-                  <div className="flex gap-2 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => setShowReportModal(false)}
-                      className="flex-1 border border-[var(--border-default)] bg-[var(--surface-raised)] hover:bg-[#f3f8f6] dark:hover:bg-[#25362C] text-[var(--text-primary)] font-bold py-3 rounded-[8px] text-xs transition-colors cursor-pointer"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={submittingReport || !reportNotes.trim()}
-                      className="flex-1 bg-[#E34222] hover:bg-[#a0321e] disabled:opacity-50 text-white font-bold py-3 rounded-[8px] text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                    >
-                      {submittingReport ? (
-                        <>
-                          <Loader2 size={13} className="animate-spin" />
-                          Submitting...
-                        </>
-                      ) : (
-                        <>
-                          <Send size={13} />
-                          Submit Report
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </form>
-              )}
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </motion.div>
     </>
   );

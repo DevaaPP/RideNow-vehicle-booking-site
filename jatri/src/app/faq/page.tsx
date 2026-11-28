@@ -29,7 +29,7 @@ const faqs = [
   },
   {
     q: "What should I do if I forget an item in a Jaatri vehicle?",
-    a: "If your completed ride screen is still open, select ‘Report Safety Concern or Lost Item’ to file an in-app report. You can also find your trip details in Bookings. Do not send your booking reference to an unverified email address.",
+    a: "Open your completed ride from Bookings, select View trip, then choose Report a trip issue. You can also report from the completed ride screen. Keep the reference shown after submission.",
   },
   {
     q: "Can I book cargo or logistics vehicles for freight?",

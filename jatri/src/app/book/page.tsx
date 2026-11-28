@@ -34,6 +34,8 @@ import { validateServiceArea, getRecentDestinations, saveRecentDestination, Rece
 import { useTranslation } from "@/context/LanguageContext";
 import FamilyRiderSelector from "@/features/booking/components/FamilyRiderSelector";
 import StudentPassModal from "@/features/booking/components/StudentPassModal";
+import { FlowSteps, bookingSteps } from "@/shared/components/FlowSteps";
+import { OptionalDetails } from "@/shared/components/OptionalDetails";
 import ScheduleRidePicker from "@/features/booking/components/ScheduleRidePicker";
 import WaypointsManager from "@/features/booking/components/WaypointsManager";
 import ActiveRideBanner from "@/features/rides/components/ActiveRideBanner";
@@ -1968,6 +1970,46 @@ export default function BookPage() {
         scheduledDateTime={scheduledDateTime}
       />
 
+      {/* Contact Mobile Input Row (Indian Standard) */}
+      <label className="block space-y-1.5 text-sm font-semibold">
+        <span>Contact number</span>
+        <span className="block text-xs font-normal text-[var(--text-secondary)]">Use the number your driver can reach.</span>
+        <span className="flex items-center gap-2.5 bg-[var(--surface-raised)] border border-[var(--border-default)] rounded-[8px] px-3.5 py-2 min-h-[46px] focus-within:border-[var(--border-interactive)] dark:focus-within:border-[var(--border-interactive)] transition-all">
+        <span className="text-xs sm:text-sm font-bold text-[var(--text-primary)] bg-[var(--surface-raised)] border border-[var(--border-default)] px-2 py-1 rounded-[6px] flex items-center gap-1 flex-shrink-0 select-none">
+          +91
+        </span>
+        <input
+          type="tel"
+          value={mobile}
+          onChange={(event) => {
+            const digits = event.target.value.replace(/\D/g, "");
+            const withoutPrefix = digits.length === 12 && digits.startsWith("91") ? digits.slice(2) : digits;
+            setMobile(withoutPrefix.slice(0, 10));
+          }}
+          aria-label="Contact number"
+          autoComplete="tel-national"
+          inputMode="numeric"
+          placeholder="10-digit mobile number"
+          className="flex-1 bg-transparent text-xs sm:text-sm font-bold text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] dark:placeholder:text-[var(--text-secondary)] tabular-nums min-w-0"
+        />
+        {mobile.length === 10 ? (
+          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--text-primary)] bg-[var(--surface-subtle)] px-2 py-0.5 rounded-[6px] border border-[var(--border-default)] dark:border-[var(--border-interactive)] flex-shrink-0">
+            <CheckCircle2 size={13} className="text-[var(--text-primary)] dark:text-[var(--text-primary)]" />
+            10 digits
+          </span>
+        ) : (
+          <span className="hidden shrink-0 text-[11px] font-medium text-[var(--text-secondary)] min-[380px]:inline">
+            10 digits required
+          </span>
+        )}
+        </span>
+      </label>
+
+      <OptionalDetails
+        title="Ride preferences"
+        description="Change pickup time or book for someone else"
+        initiallyOpen={bookingMode === "schedule" || Boolean(selectedFamilyMember)}
+      >
       {/* Mode Switcher & Schedule Picker */}
       <ScheduleRidePicker
         bookingMode={bookingMode}
@@ -2002,8 +2044,7 @@ export default function BookPage() {
         }}
         userData={userData}
       />
-
-
+      </OptionalDetails>
 
       {/* Recommended Pickup Selector UI */}
       {smartPickups.length > 0 && (
@@ -2277,32 +2318,7 @@ export default function BookPage() {
         }}
       />
 
-      {/* Contact Mobile Input Row (Indian Standard) */}
-      <div className="flex items-center gap-2.5 bg-[var(--surface-raised)] border border-[var(--border-default)] rounded-[8px] px-3.5 py-2 min-h-[46px] focus-within:border-[var(--border-interactive)] dark:focus-within:border-[var(--border-interactive)] transition-all">
-        <span className="text-xs sm:text-sm font-bold text-[var(--text-primary)] bg-[var(--surface-raised)] border border-[var(--border-default)] px-2 py-1 rounded-[6px] flex items-center gap-1 flex-shrink-0 select-none">
-          +91
-        </span>
-        <input
-          type="tel"
-          value={mobile}
-          onChange={(e) => setMobile(e.target.value.replace(/\D/g, "").slice(0, 10))}
-          aria-label="Mobile number"
-          autoComplete="tel-national"
-          inputMode="numeric"
-          placeholder="10-digit mobile number"
-          className="flex-1 bg-transparent text-xs sm:text-sm font-bold text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] dark:placeholder:text-[var(--text-secondary)] tabular-nums min-w-0"
-        />
-        {mobile.length === 10 ? (
-          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--text-primary)] bg-[var(--surface-subtle)] px-2 py-0.5 rounded-[6px] border border-[var(--border-default)] dark:border-[var(--border-interactive)] flex-shrink-0">
-            <CheckCircle2 size={13} className="text-[var(--text-primary)] dark:text-[var(--text-primary)]" />
-            Verified
-          </span>
-        ) : (
-          <span className="hidden shrink-0 text-[11px] font-medium text-[var(--text-secondary)] min-[380px]:inline">
-            OTP on arrival
-          </span>
-        )}
-      </div>
+
     </div>
   );
 
@@ -2315,7 +2331,7 @@ export default function BookPage() {
       : routeDistance === -1
       ? "No road connection found. Try another location."
       : mobile.length !== 10
-      ? "Enter a valid 10-digit mobile number below the fare details."
+      ? "Enter a 10-digit contact number to continue."
       : !distanceValidity.valid
       ? distanceValidity.message
       : !isScheduleValid
@@ -2336,7 +2352,7 @@ export default function BookPage() {
           onClick={handleConfirmRide}
           className="flex min-h-12 w-full items-center justify-center gap-2 rounded-[8px] border border-[var(--border-interactive)] bg-[var(--action-bg)] px-3 py-2 text-sm font-semibold text-[var(--action-fg)] hover:brightness-95 disabled:cursor-not-allowed disabled:border-[var(--border-default)] disabled:bg-[var(--surface-subtle)] disabled:text-[var(--text-secondary)]"
         >
-          <span>{!hasRoute ? "Choose a destination" : bookingMode === "schedule" ? "Review scheduled ride" : `Choose ${selectedLabel}`}</span>
+          <span>{!hasRoute ? "Choose a destination" : bookingMode === "schedule" ? "Review scheduled ride" : `Review ${selectedLabel}`}</span>
           <ArrowRight size={16} aria-hidden="true" className="shrink-0" />
         </button>
         {hasRoute && !canContinue && (
@@ -2358,14 +2374,6 @@ export default function BookPage() {
         <div className="flex-shrink-0 px-4 py-4 xl:px-6 border-b border-[var(--border-default)] bg-[var(--surface-raised)] space-y-3 relative z-30">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Link
-                href="/" prefetch={true}
-                className="w-11 h-11 rounded-[8px] border border-[var(--border-default)] bg-[var(--surface-raised)] hover:bg-[var(--surface-subtle)] flex items-center justify-center text-[var(--text-primary)] transition cursor-pointer shrink-0"
-                aria-label="Go Home"
-                title="Go Home"
-              >
-                <HomeIcon size={15} />
-              </Link>
               <button
                 type="button"
                 onClick={() => router.back()}
@@ -2375,7 +2383,7 @@ export default function BookPage() {
               >
                 <ArrowLeft size={16} />
               </button>
-              <Link href="/" prefetch={true} className="flex items-center gap-1.5 hover:opacity-90 transition cursor-pointer">
+              <Link href="/" prefetch={true} className="flex min-h-11 items-center gap-1.5 hover:opacity-90 transition cursor-pointer">
                 <Image
                   src="/logojatri.png"
                   alt="Jaatri"
@@ -2397,7 +2405,7 @@ export default function BookPage() {
                 <button
                   type="button"
                   onClick={() => setShowAuthModal(true)}
-                  className="px-3 py-1 bg-[var(--brand-primary)] hover:bg-[var(--brand-strong)] text-[var(--on-primary)] text-xs font-bold rounded-[8px] transition cursor-pointer flex items-center gap-1.5 shadow-xs"
+                  className="min-h-11 px-3 py-1 bg-[var(--brand-primary)] hover:bg-[var(--brand-strong)] text-[var(--on-primary)] text-xs font-bold rounded-[8px] transition cursor-pointer flex items-center gap-1.5 shadow-xs"
                 >
                   <LogIn size={13} />
                   <span>Sign In</span>
@@ -2407,9 +2415,11 @@ export default function BookPage() {
           </div>
 
           <div>
-            <p className="mb-1 text-xs font-medium text-[var(--text-secondary)]">Plan your trip</p>
+
             <h1 className="text-[clamp(1.65rem,4vw,2.25rem)] font-semibold leading-tight tracking-[-0.045em]">Where are you headed?</h1>
           </div>
+
+          <FlowSteps label="Booking progress" steps={bookingSteps} current={1} />
 
           {/* Active Ride Recovery & Double Booking Protection */}
           <ActiveRideBanner variant="inline" onActiveRideFound={setActiveExistingRide} />
@@ -2497,14 +2507,6 @@ export default function BookPage() {
             <div className="p-3.5 bg-[var(--surface-raised)] border-b border-[var(--border-default)] z-10 space-y-2.5">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <Link
-                    href="/" prefetch={true}
-                    className="w-11 h-11 rounded-[8px] border border-[var(--border-default)] bg-[var(--surface-raised)] flex items-center justify-center text-[var(--text-primary)] transition shrink-0"
-                    aria-label="Go Home"
-                    title="Go Home"
-                  >
-                    <HomeIcon size={14} />
-                  </Link>
                   <button
                     type="button"
                     onClick={() => router.back()}
@@ -2514,7 +2516,7 @@ export default function BookPage() {
                   >
                     <ArrowLeft size={15} />
                   </button>
-                  <Link href="/" prefetch={true} className="flex items-center gap-1.5 hover:opacity-90 transition">
+                  <Link href="/" prefetch={true} className="flex min-h-11 items-center gap-1.5 hover:opacity-90 transition">
                     <Image
                       src="/logojatri.png"
                       alt="Jaatri"
@@ -2527,9 +2529,10 @@ export default function BookPage() {
                 </div>
               </div>
               <div className="pt-1">
-                <p className="mb-1 text-xs font-medium text-[var(--text-secondary)]">Plan your trip</p>
+
                 <h1 className="text-[1.7rem] leading-tight font-semibold tracking-[-0.045em]">Where are you headed?</h1>
               </div>
+              <FlowSteps label="Booking progress" steps={bookingSteps} current={1} />
               <ActiveRideBanner variant="inline" onActiveRideFound={setActiveExistingRide} />
               {renderLocationInputs()}
             </div>
@@ -2687,6 +2690,7 @@ export default function BookPage() {
                 {mobileSheetState !== "down" && (
                   <>
                     <div tabIndex={0} role="region" aria-label="Ride booking details" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-2.5 [scroll-padding-block:0.75rem]">
+                      <div className="mb-3"><FlowSteps label="Booking progress" steps={bookingSteps} current={1} /></div>
                       {isEditingRoute && <div className="mb-3 border-b border-[var(--border-default)] pb-3">{renderLocationInputs()}</div>}
                       {renderRideSelection()}
                     </div>

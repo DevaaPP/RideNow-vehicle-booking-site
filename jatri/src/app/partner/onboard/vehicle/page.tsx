@@ -263,17 +263,9 @@ export default function PartnerVehiclePage() {
           whileTap={{ scale: 0.99 }}
           disabled={loading}
           onClick={submitVehicle}
-          className="mt-8 w-full h-12 sm:h-13 rounded-[8px] bg-[var(--action-bg)] hover:opacity-90 text-[var(--action-fg)] font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer "
+          className="mt-8 w-full min-h-12 rounded-[8px] px-3 py-2 bg-[var(--action-bg)] hover:opacity-90 text-[var(--action-fg)] font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer "
         >
-          <span>
-            {completed && !editMode
-              ? "Continue to Step 2"
-              : editMode
-              ? "Save & Continue"
-              : loading
-              ? "Saving Record..."
-              : "Continue to Step 2"}
-          </span>
+          <span role={loading ? "status" : undefined}>{loading ? "Saving vehicle…" : completed && !editMode ? "Continue to documents" : "Save and continue to documents"}</span>
           <ArrowRight size={16} />
         </motion.button>
     </PartnerSetupFrame>

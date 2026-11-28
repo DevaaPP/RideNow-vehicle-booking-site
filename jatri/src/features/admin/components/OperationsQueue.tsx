@@ -95,13 +95,13 @@ export function OperationsQueue({ section }: { section: QueueSection }) {
           {options.map((option) => <option key={option} value={option}>{text(option)}</option>)}
         </select>
       </label>
-      <button type="button" className={styles.button} onClick={refresh} disabled={loading}><RefreshCw size={16} aria-hidden="true" /> Refresh</button>
+      <button type="button" className={styles.button} onClick={refresh} disabled={loading}><RefreshCw size={16} aria-hidden="true" /> {loading ? "Refreshing…" : "Refresh"}</button>
     </div>
     {section === "withdrawals" && <p className={styles.secondary}>Latest 50 matching requests. This screen does not send, settle, or reverse funds.</p>}
     {section === "safety" && <p className={styles.secondary}>Latest 50 matching reports. Taking an incident into investigation does not close it or clear an SOS alert.</p>}
     {loadError && <p role="alert" className={styles.notice}>Couldn’t load these records. Refresh to try again.</p>}
     {notice && <p role="status" className={styles.notice}>{notice}</p>}
-    {loading && <p role="status">Loading records…</p>}
+    <p role="status" className={styles.secondary}>{loading ? "Loading records…" : loadError ? "" : `${rows.length} ${rows.length === 1 ? "record" : "records"} shown`}</p>
     {!loading && !loadError && (rows.length ? <ul className={styles.controlRows}>{rows.map((row) =>
       <li key={row._id} className={styles.controlRow}>
         {section === "students" && <>
@@ -145,14 +145,15 @@ export function OperationsQueue({ section }: { section: QueueSection }) {
       <button type="button" className={styles.button} disabled={page >= total || loading} onClick={() => { setLoading(true); setPage((p) => p + 1); }}>Next</button>
     </div>}
     <AdminDecisionDialog open={decision !== null} title={`${decision?.kind === "investigate" ? "Investigate" : decision?.kind === "approve" ? "Approve" : "Reject"} ${decision?.subject ?? "record"}`}
-      loading={busy} confirmLabel="Confirm decision" destructive={decision?.kind === "reject"} onClose={() => setDecision(null)}
+      loading={busy} confirmLabel={decision?.kind === "investigate" ? "Mark investigating" : decision?.kind === "approve" ? "Approve application" : "Reject application"} destructive={decision?.kind === "reject"} onClose={() => setDecision(null)}
       confirmDisabled={reason.trim().length < 8 || (decision?.kind === "approve" && !confirmedEvidence)} onConfirm={() => void submit()}>
       {decision?.kind === "approve" && <label className={styles.confirmReason}>
         <span><input type="checkbox" checked={confirmedEvidence} onChange={(e) => setConfirmedEvidence(e.target.checked)} /> I reviewed the enrollment evidence.</span>
       </label>}
       {decision?.kind === "reject" && <p className={styles.secondary}>The student will see this reason.</p>}
       <label className={styles.confirmReason}>Reason for this decision
-        <textarea value={reason} maxLength={240} className={styles.field} onChange={(e) => setReason(e.target.value)} />
+        <span className={styles.secondary}>Enter at least 8 characters.</span>
+        <textarea value={reason} minLength={8} maxLength={240} className={styles.field} onChange={(e) => setReason(e.target.value)} />
       </label>
       {error && <p role="alert">{error}</p>}
     </AdminDecisionDialog>

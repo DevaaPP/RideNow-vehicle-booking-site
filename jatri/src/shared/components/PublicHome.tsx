@@ -7,6 +7,7 @@ import { ArrowDownRight, ArrowRight, ArrowUpRight, BriefcaseBusiness, CalendarDa
 import { LocalizedText, useTranslation } from "@/context/LanguageContext";
 import LandingBooking from "./Herosection";
 import MobileHome from "./MobileHome";
+import { readSavedPlaceShortcut } from "@/lib/savedPlaceShortcut";
 import styles from "./landing.module.css";
 
 const services = [
@@ -44,20 +45,8 @@ export default function PublicHome() {
   const router = useRouter();
 
   function goToSavedPlace(type: "home" | "work") {
-    try {
-      const stored = JSON.parse(localStorage.getItem("jaatri_saved_places") || "[]");
-      if (Array.isArray(stored)) {
-        const place = stored.find((item) => {
-          const label = String(item?.label ?? "").toLowerCase();
-          return label.includes(type) || (type === "work" && label.includes("office"));
-        });
-        if (typeof place?.address === "string" && place.address.trim()) {
-          router.push(toBooking(place.address));
-          return;
-        }
-      }
-    } catch {}
-    router.push("/settings");
+    const address = readSavedPlaceShortcut(type, localStorage);
+    router.push(address ? toBooking(address) : "/settings#saved-places");
   }
 
   return (

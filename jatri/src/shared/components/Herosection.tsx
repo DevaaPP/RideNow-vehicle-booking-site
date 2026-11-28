@@ -2,12 +2,9 @@
 
 import { AddressSearchCredit } from "@/shared/components/AddressSearchCredit";
 
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, useTransition, type FormEvent, type KeyboardEvent } from "react";
 import { ArrowRight, CalendarDays, Car, Crosshair, LoaderCircle, MapPin, Package } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useSession } from "next-auth/react";
-import { useSelector } from "react-redux";
-import type { RootState } from "@/redux/store";
 import { useTranslation } from "@/context/LanguageContext";
 import styles from "./landing.module.css";
 
@@ -24,8 +21,7 @@ const pointOf = (place: Partial<Point> | undefined) =>
 export default function LandingBooking() {
   const { t } = useTranslation();
   const router = useRouter();
-  const { data: session } = useSession();
-  const userData = useSelector((state: RootState) => state.user.userData);
+  const [openingPlanner, startPlanner] = useTransition();
   const [mode, setMode] = useState<"ride" | "cargo">("ride");
   const [stops, setStops] = useState(empty);
   const [reserve, setReserve] = useState(false);
@@ -147,10 +143,7 @@ export default function LandingBooking() {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!userData && !session?.user) {
-      window.dispatchEvent(new Event("open-auth-modal"));
-      return;
-    }
+    if (openingPlanner) return;
     const category = mode === "cargo" ? "trucks" : "cars";
     const params = new URLSearchParams({ category });
     const draft: Record<string, string | number | boolean> = {
@@ -169,7 +162,7 @@ export default function LandingBooking() {
     for (const storage of ["sessionStorage", "localStorage"] as const) {
       try { window[storage].setItem("ridenow_booking_draft", JSON.stringify(draft)); } catch {}
     }
-    router.push(`/book?${params.toString()}`);
+    startPlanner(() => router.push(`/book?${params.toString()}`));
   }
 
   return (
@@ -225,8 +218,8 @@ export default function LandingBooking() {
       </div>
       {status && <p className={styles.bookingStatus} role="status">{status}</p>}
       <div className={styles.bookingActions}>
-        <button type="submit" className={styles.primaryButton}>
-          {mode === "cargo" ? t("landing.findCargo", "Find a vehicle") : t("landing.findRide", "Find a ride")} <ArrowRight size={19} aria-hidden />
+        <button type="submit" disabled={openingPlanner} aria-busy={openingPlanner} className={styles.primaryButton}>
+          {openingPlanner ? t("landing.openingPlanner", "Opening trip planner…") : mode === "cargo" ? t("landing.findCargo", "Find a vehicle") : t("landing.findRide", "Find a ride")} <ArrowRight size={19} aria-hidden />
         </button>
         <button type="button" className={styles.reserveButton} aria-pressed={reserve} onClick={() => setReserve((value) => !value)}>
           <CalendarDays size={17} aria-hidden /> {t("landing.reserve", "Schedule")}

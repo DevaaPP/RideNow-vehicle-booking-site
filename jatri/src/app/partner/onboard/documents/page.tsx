@@ -276,7 +276,7 @@ export default function PartnerDocumentsPage() {
               <button
                 type="button"
                 onClick={() => profilePicInputRef.current?.click()}
-                className="w-full h-10 rounded-[8px] bg-[var(--action-bg)] hover:opacity-90 text-[var(--action-fg)] text-xs tabular-nums font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer "
+                className="w-full min-h-11 rounded-[8px] bg-[var(--action-bg)] hover:opacity-90 text-[var(--action-fg)] text-xs tabular-nums font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer "
               >
                 <Camera size={14} />
                 <span>{profilePreview ? "Change Profile Photo" : "Take / Upload Profile Photo"}</span>
@@ -345,7 +345,7 @@ export default function PartnerDocumentsPage() {
                 type="button"
                 disabled={digiLockerLoading}
                 onClick={handleDigiLockerVerify}
-                className="h-9 px-4 rounded-[8px] bg-[var(--action-bg)] hover:opacity-90 disabled:opacity-50 text-[var(--action-fg)] font-bold text-xs tabular-nums flex items-center justify-center gap-1.5 transition-colors cursor-pointer "
+                className="min-h-11 px-4 rounded-[8px] bg-[var(--action-bg)] hover:opacity-90 disabled:opacity-50 text-[var(--action-fg)] font-bold text-xs tabular-nums flex items-center justify-center gap-1.5 transition-colors cursor-pointer "
               >
                 {digiLockerLoading ? "Verifying with Gateway..." : "Verify via DigiLocker"}
               </button>
@@ -512,17 +512,9 @@ export default function PartnerDocumentsPage() {
           whileTap={{ scale: 0.99 }}
           disabled={loading}
           onClick={submitDocuments}
-          className="mt-8 w-full h-12 sm:h-13 rounded-[8px] bg-[var(--action-bg)] hover:opacity-90 text-[var(--action-fg)] font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer "
+          className="mt-8 w-full min-h-12 rounded-[8px] px-3 py-2 bg-[var(--action-bg)] hover:opacity-90 text-[var(--action-fg)] font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer "
         >
-          <span>
-            {completed && !editMode
-              ? "Continue to Step 3: Bank Setup"
-              : editMode
-              ? "Save Documents & Continue"
-              : loading
-              ? "Encrypting & Storing Documents..."
-              : "Save Documents & Continue"}
-          </span>
+          <span role={loading ? "status" : undefined}>{loading ? "Saving documents…" : completed && !editMode ? "Continue to bank details" : "Save documents and continue"}</span>
           <ArrowRight size={16} />
         </motion.button>
     </PartnerSetupFrame>

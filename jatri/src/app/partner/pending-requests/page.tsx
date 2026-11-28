@@ -3,9 +3,11 @@
 
 
 import { PartnerPageTitle, PartnerWorkspaceNav } from "@/features/partner/components/PartnerWorkspace";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import axios from "axios";
-import { motion, AnimatePresence } from "framer-motion";
+import Link from "next/link";
+import { motion } from "framer-motion";
+import AccessibleDialog from "@/shared/components/AccessibleDialog";
 import {
   MapPin,
   Navigation,
@@ -29,19 +31,20 @@ export default function VendorPendingPage() {
   const router = useRouter();
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
-  const [processingId, setProcessingId] = useState<string | null>(null);
+  const [action, setAction] = useState<{ id: string; kind: "accept" | "decline" } | null>(null);
+  const actionRef = useRef<typeof action>(null);
+  const dismissed = useRef(new Set<string>());
+  const uncertain = useRef(new Set<string>());
+  const [actionError, setActionError] = useState("");
   const [activeDispatch, setActiveDispatch] = useState<Booking | null>(null);
   const [timeLeft, setTimeLeft] = useState<number>(45);
 
   const fetchPendingBookings = async () => {
     try {
       const res = await axios.get("/api/partner/bookings/pending");
-      const list = res.data.bookings || [];
+      const list: Booking[] = (res.data.bookings || []).filter((item: Booking) => !dismissed.current.has(item._id));
       setBookings(list);
-      if (list.length > 0 && !activeDispatch) {
-        setActiveDispatch(list[0]);
-        setTimeLeft(45);
-      }
+      if (!actionRef.current && list.length > 0) setActiveDispatch((current) => current ?? list[0]);
     } catch {
       setBookings([]);
     } finally {
@@ -59,14 +62,14 @@ export default function VendorPendingPage() {
     const socket = getSocket();
 
     const handleNewBooking = (booking: Booking) => {
-      setBookings((prev) => [booking, ...prev]);
-      setActiveDispatch(booking);
-      setTimeLeft(45);
+      if (dismissed.current.has(booking._id)) return;
+      setBookings((prev) => [booking, ...prev.filter((item) => item._id !== booking._id)]);
+      if (!actionRef.current) setActiveDispatch((current) => current ?? booking);
     };
 
     const handleBookingUpdated = (data: any) => {
       setBookings((prev) => prev.filter((b) => b._id !== data.bookingId));
-      if (activeDispatch?._id === data.bookingId) {
+      if (activeDispatch?._id === data.bookingId && actionRef.current?.id !== data.bookingId) {
         setActiveDispatch(null);
       }
     };
@@ -80,53 +83,60 @@ export default function VendorPendingPage() {
     };
   }, [activeDispatch?._id]);
 
-  const handleDeclineOrTimeout = async (bookingId: string) => {
+  const respondToOffer = async (bookingId: string, kind: "accept" | "decline") => {
+    if (actionRef.current) return;
+    const current = { id: bookingId, kind };
+    actionRef.current = current;
+    setAction(current);
+    setActionError("");
     try {
-      setProcessingId(bookingId);
-      await axios.post("/api/partner/bookings/dispatch-next", { bookingId });
+      const response = kind === "accept"
+        ? await axios.post(`/api/booking/${bookingId}/accept`, undefined, { timeout: 12_000 })
+        : await axios.post("/api/partner/bookings/dispatch-next", { bookingId }, { timeout: 12_000 });
+      if (response.data?.success !== true) throw new Error("Offer response not confirmed");
+      dismissed.current.add(bookingId);
       setBookings((prev) => prev.filter((b) => b._id !== bookingId));
-      setActiveDispatch(null);
-    } catch (err) {
-      console.error("Escalation error:", err);
+      setActiveDispatch((prev) => prev?._id === bookingId ? null : prev);
+      if (kind === "accept") router.push("/partner/active-ride");
+    } catch {
+      uncertain.current.add(bookingId);
+      setActionError(kind === "accept"
+        ? "Couldn’t confirm acceptance. Check Active ride before accepting again."
+        : "Couldn’t confirm that the offer was declined. Refresh requests to check.");
     } finally {
-      setProcessingId(null);
+      actionRef.current = null;
+      setAction(null);
     }
   };
 
+  const activeOfferId = activeDispatch?._id;
   useEffect(() => {
-    if (!activeDispatch) return;
-
+    if (!activeOfferId) return;
+    const deadline = Date.now() + 45_000;
+    setTimeLeft(45);
     const timer = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          handleDeclineOrTimeout(activeDispatch._id);
-          return 0;
-        }
-        return prev - 1;
-      });
+      const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      setTimeLeft(remaining);
+      if (remaining === 0) {
+        clearInterval(timer);
+        // Never send a competing decline while waiting for the acceptance result.
+        if (!actionRef.current && !uncertain.current.has(activeOfferId)) void respondToOffer(activeOfferId, "decline");
+      }
     }, 1000);
-
     return () => clearInterval(timer);
-  }, [activeDispatch]);
+  }, [activeOfferId]);
 
-  const handleAccept = async (bookingId: string) => {
-    try {
-      setProcessingId(bookingId);
-      await axios.post(`/api/booking/${bookingId}/accept`);
-      router.push("/partner/active-ride");
-    } catch (err) {
-      alert("Accept failed");
-    } finally {
-      setProcessingId(null);
-    }
-  };
+  const pendingLabel = (id: string, kind: "accept" | "decline") => action?.id === id && action.kind === kind;
 
   return (
     <div className="min-h-screen bg-[var(--background)] text-[var(--text-primary)]">
       <PartnerWorkspaceNav current="requests" />
       <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-9">
         <PartnerPageTitle label="Driver workspace" title="Ride requests" description="Review the pickup, drop-off and fare before accepting an offer." />
+        {actionError && !activeDispatch && <div className="mb-4 rounded-[8px] bg-[var(--surface-subtle)] p-3 text-sm">
+          <p role="alert">{actionError}</p>
+          <Link href="/partner/active-ride" className="inline-flex min-h-11 items-center font-semibold underline">Check active ride</Link>
+        </div>}
         {loading ? (
           <div className="flex justify-center py-20">
             <Loader2 className="animate-spin w-8 h-8 text-[var(--accent-ink)]" />
@@ -144,7 +154,7 @@ export default function VendorPendingPage() {
                 initial={{ opacity: 0, y: 15 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.25 }}
-                className="only:col-span-full bg-[var(--surface-raised)] rounded-[14px] border border-[var(--border-default)] p-4 sm:p-6 transition cursor-pointer select-none"
+                className="only:col-span-full bg-[var(--surface-raised)] rounded-[14px] border border-[var(--border-default)] p-4 sm:p-6 transition"
               >
                 <div className="flex h-full flex-col justify-between gap-5">
 
@@ -206,23 +216,22 @@ export default function VendorPendingPage() {
 
                     <div className="flex gap-3 w-full lg:w-auto">
                       <button
-                        onClick={() => handleDeclineOrTimeout(booking._id)}
-                        disabled={processingId === booking._id}
-                        className="flex-1 lg:flex-none px-4 sm:px-6 py-2.5 rounded-[8px] border border-[var(--border-default)] bg-[var(--surface-subtle)] text-[var(--text-primary)] text-xs sm:text-sm font-semibold hover:bg-[#e4eeeb] dark:hover:bg-[#2b4160] transition-all duration-200 active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+                        type="button"
+                        onClick={() => respondToOffer(booking._id, "decline")}
+                        disabled={action !== null}
+                        className="min-h-11 flex-1 lg:flex-none px-4 sm:px-6 py-2.5 rounded-[8px] border border-[var(--border-default)] bg-[var(--surface-subtle)] text-[var(--text-primary)] text-xs sm:text-sm font-semibold hover:bg-[#e4eeeb] dark:hover:bg-[#2b4160] transition-all duration-200 active:scale-[0.98] disabled:opacity-50 cursor-pointer"
                       >
-                        Decline
+                        {pendingLabel(booking._id, "decline") ? "Declining…" : "Decline"}
                       </button>
 
                       <button
-                        onClick={() => handleAccept(booking._id)}
-                        disabled={processingId === booking._id}
-                        className="flex-1 lg:flex-none px-5 sm:px-8 py-2.5 rounded-[8px] bg-[var(--action-bg)] hover:opacity-90 text-[var(--action-fg)] text-xs sm:text-sm font-semibold transition-all duration-200 active:scale-[0.98] disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
+                        type="button"
+                        onClick={() => respondToOffer(booking._id, "accept")}
+                        aria-label={pendingLabel(booking._id, "accept") ? "Accepting…" : "Accept ride"}
+                        disabled={action !== null}
+                        className="min-h-11 flex-1 lg:flex-none px-5 sm:px-8 py-2.5 rounded-[8px] bg-[var(--action-bg)] hover:opacity-90 text-[var(--action-fg)] text-xs sm:text-sm font-semibold transition-all duration-200 active:scale-[0.98] disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
                       >
-                        {processingId === booking._id ? (
-                          <Loader2 className="animate-spin w-4 h-4 sm:w-5 sm:h-5 text-white" />
-                        ) : (
-                          "Accept Ride"
-                        )}
+                        {pendingLabel(booking._id, "accept") ? <span role="status">Accepting…</span> : "Accept ride"}
                       </button>
                     </div>
                   </div>
@@ -236,27 +245,18 @@ export default function VendorPendingPage() {
       </main>
 
       {/* ⚡ HIGH-PRIORITY 45-SECOND DISPATCH OVERLAY */}
-      <AnimatePresence>
-        {activeDispatch && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[9999] bg-black/70 flex items-center justify-center p-4"
-          >
-            <motion.div
-              initial={{ scale: 0.9, y: 20 }}
-              animate={{ scale: 1, y: 0 }}
-              exit={{ scale: 0.9, y: 20 }}
-              role="dialog"
-              aria-labelledby="driver-offer-title"
-              className="relative max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-[14px] border border-[var(--border-default)] bg-[var(--surface-raised)] p-4 text-[var(--text-primary)] sm:p-6"
-            >
+      {activeDispatch && <AccessibleDialog labelledBy="driver-offer-title"
+        onClose={() => {
+          if (actionRef.current) return;
+          dismissed.current.add(activeDispatch._id);
+          setActiveDispatch(null);
+        }}
+        className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-1.5rem)] max-w-md overflow-y-auto rounded-[14px] border border-[var(--border-default)] bg-[var(--surface-raised)] p-4 text-[var(--text-primary)] backdrop:bg-black/70 sm:p-6">
               {/* Top Banner */}
               <div className="flex items-center justify-between mb-6 border-b border-[var(--border-default)] pb-4">
                 <div className="flex items-center gap-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-[var(--midnight)] dark:bg-[var(--accent-mint)] motion-safe:animate-ping" />
-                  <h2 id="driver-offer-title" className="text-base font-semibold">Incoming ride offer</h2>
+                  <h2 id="driver-offer-title" data-dialog-heading tabIndex={-1} className="text-base font-semibold">Incoming ride offer</h2>
                 </div>
                 {/* 45s Circular Countdown Ring */}
                 <div className="relative w-12 h-12 flex items-center justify-center">
@@ -305,33 +305,38 @@ export default function VendorPendingPage() {
                 </div>
               </div>
 
+              {actionError && <div className="mb-3 rounded-[8px] bg-[var(--surface-subtle)] p-3 text-sm">
+                <p role="alert">{actionError}</p>
+                <Link href="/partner/active-ride" className="inline-flex min-h-11 items-center font-semibold underline">Check active ride</Link>
+                {timeLeft === 0 && <button type="button" onClick={() => {
+                  dismissed.current.add(activeDispatch._id);
+                  setBookings((prev) => prev.filter((item) => item._id !== activeDispatch._id));
+                  setActiveDispatch(null);
+                }} className="ml-3 min-h-11 font-semibold underline">Close offer</button>}
+              </div>}
               {/* Action Buttons */}
               <div className="flex gap-3">
                 <button
-                  onClick={() => handleDeclineOrTimeout(activeDispatch._id)}
-                  disabled={processingId === activeDispatch._id}
-                  className="flex-1 py-3 bg-[var(--surface-subtle)] hover:bg-[#e4eeeb] dark:hover:bg-[#2b4160] border border-[var(--border-default)] text-[var(--text-primary)] rounded-[8px] text-sm font-bold transition active:scale-95 disabled:opacity-50 cursor-pointer"
+                  type="button"
+                  onClick={() => respondToOffer(activeDispatch._id, "decline")}
+                  disabled={action !== null || timeLeft === 0}
+                  className="min-h-11 flex-1 py-3 bg-[var(--surface-subtle)] hover:bg-[#e4eeeb] dark:hover:bg-[#2b4160] border border-[var(--border-default)] text-[var(--text-primary)] rounded-[8px] text-sm font-bold transition active:scale-95 disabled:opacity-50 cursor-pointer"
                 >
-                  Decline
+                  {pendingLabel(activeDispatch._id, "decline") ? "Declining…" : "Decline"}
                 </button>
                 <button
-                  onClick={() => handleAccept(activeDispatch._id)}
-                  disabled={processingId === activeDispatch._id}
-                  className="flex-1 py-3 bg-[var(--action-bg)] hover:opacity-90 text-[var(--action-fg)] rounded-[8px] text-sm font-bold transition active:scale-95 flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                  type="button"
+                  onClick={() => respondToOffer(activeDispatch._id, "accept")}
+                  aria-label={pendingLabel(activeDispatch._id, "accept") ? "Accepting…" : "Accept ride"}
+                  disabled={action !== null || timeLeft === 0}
+                  className="min-h-11 flex-1 py-3 bg-[var(--action-bg)] hover:opacity-90 text-[var(--action-fg)] rounded-[8px] text-sm font-bold transition active:scale-95 flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
                 >
-                  {processingId === activeDispatch._id ? (
-                    <Loader2 className="animate-spin w-5 h-5 text-white" />
-                  ) : (
-                    <>
-                      <Zap size={16} /> Accept ({timeLeft}s)
-                    </>
-                  )}
+                  {pendingLabel(activeDispatch._id, "accept")
+                    ? <span role="status">Accepting…</span>
+                    : <><Zap size={16} aria-hidden="true" /> Accept ride</>}
                 </button>
               </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      </AccessibleDialog>}
     </div>
   );
 }
