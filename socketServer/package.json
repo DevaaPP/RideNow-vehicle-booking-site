@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "node --watch index.js",
     "start": "node index.js",
-    "test": "node --check index.js && node --test test/trackingSecurity.test.mjs test/otpService.test.mjs test/otpApiIntegration.test.mjs",
+    "test": "node --check index.js && node --test test/trackingSecurity.test.mjs test/riderLiveFeed.test.mjs test/otpService.test.mjs test/otpApiIntegration.test.mjs",
     "test:integration": "node test/socketIntegration.test.mjs"
   },
   "dependencies": {
