@@ -17,6 +17,7 @@ import { RIDER_TRACKING_TERMINAL, subscribeRiderLive } from "@/lib/riderLiveSock
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import AccessibleDialog from "@/shared/components/AccessibleDialog";
 import RideChat from "@/features/rides/components/RideChat";
 import NotificationToggle from "@/shared/components/NotificationToggle";
 import { getMinDistanceToPolyline, haversineKm } from "@/lib/routeUtils";
@@ -24,7 +25,6 @@ import { useTranslation } from "@/context/LanguageContext";
 import RideCompletedView from "@/features/rides/components/RideCompletedView";
 import RideFailedView from "@/features/rides/components/RideFailedView";
 import { Call112, EmergencySosDialog, SosStatus, emergencyAction, recordRideSos } from "@/features/rides/components/EmergencySos";
-import { calculateCancellationPenalty } from "@/lib/cancellationRules";
 import { loadRazorpayScript } from "@/lib/loadRazorpay";
 
 // Keep the existing rider feed working until Render is staged and verified.
@@ -139,7 +139,6 @@ const REASON_KEY_MAP: Record<string, string> = {
   "Other reason": "cancellation.reasons.other",
 };
 
-const PEEK_H = 140;
 
 /* ══════════════════════════════════════════════════════════════════════ */
 export default function RidePage() {
@@ -162,6 +161,7 @@ export default function RidePage() {
   const [error,            setError]            = useState<string | null>(null);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [showCancelError, setShowCancelError] = useState<string | null>(null);
+  const cancellationQuoteSequence = useRef(0);
   const [selectedReason, setSelectedReason] = useState<string>("");
   const [customReasonNote, setCustomReasonNote] = useState<string>("");
   const [cancellingRide, setCancellingRide] = useState<boolean>(false);
@@ -747,6 +747,8 @@ export default function RidePage() {
 
   const fetchCancellationQuote = async (reasonStr?: string) => {
     if (!id) return;
+    const sequence = ++cancellationQuoteSequence.current;
+    setCancellationQuote(null);
     try {
       setFetchingQuote(true);
       const query = new URLSearchParams({
@@ -755,17 +757,18 @@ export default function RidePage() {
       });
       const res = await fetch(`/api/booking/${id}/cancel?${query.toString()}`);
       const data = await res.json();
-      if (res.ok && data.success) {
+      if (sequence === cancellationQuoteSequence.current && res.ok && data.success) {
         setCancellationQuote(data);
       }
     } catch (err) {
       console.warn("Failed to fetch dynamic cancellation quote:", err);
     } finally {
-      setFetchingQuote(false);
+      if (sequence === cancellationQuoteSequence.current) setFetchingQuote(false);
     }
   };
 
   const handleCancel = () => {
+    setShowCancelError(null);
     setSelectedReason("");
     setCustomReasonNote("");
     setCancellationQuote(null);
@@ -779,7 +782,9 @@ export default function RidePage() {
         ? `Other: ${customReasonNote.trim()}`
         : selectedReason || "Cancelled by passenger";
 
+    if (cancellingRide) return;
     try {
+      setShowCancelError(null);
       setCancellingRide(true);
       const res = await fetch(`/api/booking/${id}/cancel`, {
         method: "POST",
@@ -817,19 +822,19 @@ export default function RidePage() {
 
   /* ── LOADING ── */
   if (loading) return (
-    <div className="h-dvh w-full bg-[var(--background)] flex items-center justify-center">
+    <main tabIndex={-1} className="h-dvh w-full bg-[var(--background)] flex items-center justify-center">
       <div className="flex flex-col items-center gap-4">
         <div className="w-12 h-12 rounded-full border-2 border-[#142238]/20 dark:border-[#365671]/30 border-t-[#142238] dark:border-t-[#365671] animate-spin" />
-        <p className="text-[#142238]/60 dark:text-[#f3f8f6]/60 text-xs tracking-widest uppercase font-semibold">Loading ride…</p>
+        <p role="status" className="text-[var(--text-secondary)] text-xs tracking-widest uppercase font-semibold">Loading ride…</p>
       </div>
-    </div>
+    </main>
   );
 
   if (error || !booking) return (
-    <div className="h-dvh w-full bg-[var(--background)] flex items-center justify-center px-6">
+    <main tabIndex={-1} className="h-dvh w-full bg-[var(--background)] flex items-center justify-center px-6">
       <div className="bg-[var(--surface-raised)] border border-[var(--border-default)] rounded-[14px] p-6 flex flex-col items-center gap-4 text-center max-w-sm">
         <AlertCircle size={44} className="text-[#a03226] dark:text-[#ff9d89]" />
-        <p className="text-[var(--text-primary)] font-bold text-xl">Unable to load ride</p>
+        <h1 className="text-[var(--text-primary)] font-bold text-xl">Unable to load ride</h1>
         <p className="text-[var(--text-secondary)] text-xs">{error || "Trip details could not be retrieved. Please check your connection."}</p>
         <div className="flex items-center gap-2.5 mt-2 w-full">
           <button
@@ -846,7 +851,7 @@ export default function RidePage() {
           </button>
         </div>
       </div>
-    </div>
+    </main>
   );
 
   const status      = booking.status;
@@ -910,6 +915,8 @@ export default function RidePage() {
   return (
     <main tabIndex={-1} className="h-dvh w-full bg-[var(--background)] flex flex-col lg:flex-row overflow-hidden">
 
+      <h1 className="sr-only lg:hidden">Your ride</h1>
+      <p role="status" className="sr-only">Ride status: {cfg.label}. {cfg.sublabel}</p>
       {/* ══ MAP ══ */}
       <div className="relative flex-1 h-full z-0">
         <LiveRideMap
@@ -990,7 +997,7 @@ export default function RidePage() {
           </div>
         </header>
         <div className="flex-1 flex flex-col overflow-hidden bg-[var(--background)]">
-          <div className="flex-1 overflow-y-auto scrollbar-hide">
+          <div tabIndex={0} role="region" aria-label="Ride details" className="flex-1 overflow-y-auto scrollbar-hide">
             <PanelContent {...panelProps} />
           </div>
           <ActionBar {...panelProps} />
@@ -1001,13 +1008,14 @@ export default function RidePage() {
       <div className="lg:hidden fixed bottom-0 left-0 right-0 z-20 pointer-events-none">
         <motion.div
           className="bg-[var(--surface-raised)] rounded-t-[14px] shadow-[0_-3px_14px_rgba(0,0,0,0.12)] pointer-events-auto overflow-hidden border-t border-[var(--border-default)] flex flex-col"
-          animate={{ height: expanded ? "82dvh" : PEEK_H }}
+          animate={{ height: expanded ? "82dvh" : "auto" }}
           transition={{ type: "spring", stiffness: 340, damping: 34 }}
         >
           {/* Interactive Drag Handle Header */}
           <motion.button
             type="button"
             aria-expanded={expanded}
+            aria-controls="mobile-ride-details"
             drag="y"
             dragConstraints={{ top: 0, bottom: 0 }}
             dragElastic={0.25}
@@ -1056,28 +1064,17 @@ export default function RidePage() {
               </div>
             </div>
           </motion.button>
-          <div className="flex-1 overflow-y-auto min-h-0 bg-[var(--background)]">
+          <div hidden={!expanded} className="flex-1 overflow-y-auto min-h-0 bg-[var(--background)]" id="mobile-ride-details">
             <PanelContent {...panelProps} />
           </div>
           <ActionBar {...panelProps} />
         </motion.div>
       </div>
       {/* Custom Confirm Cancel Modal with Reason & Penalty Warning */}
-      <AnimatePresence>
-        {showCancelConfirm && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-[9999] px-4"
-          >
-            <motion.div
-              initial={{ scale: 0.98, y: 15 }}
-              animate={{ scale: 1, y: 0 }}
-              exit={{ scale: 0.98, y: 15 }}
-              transition={{ duration: 0.2 }}
-              className="bg-[var(--surface-raised)] w-full max-w-md rounded-[16px] shadow-2xl overflow-hidden border border-[var(--border-default)] flex flex-col max-h-[90vh]"
-            >
+      {showCancelConfirm && (
+        <AccessibleDialog labelledBy="ride-cancel-title" onClose={() => { if (!cancellingRide) setShowCancelConfirm(false); }}
+          className="fixed inset-0 m-auto w-[calc(100%-1.5rem)] max-w-md rounded-[16px] border border-[var(--border-interactive)] bg-[var(--surface-raised)] p-0 text-[var(--text-primary)] shadow-2xl backdrop:bg-black/60">
+          <div className="flex max-h-[calc(100dvh-2rem)] flex-col">
               {/* Header */}
               <div className="p-4 border-b border-[var(--border-default)] flex items-center justify-between bg-[var(--surface-raised)]">
                 <div className="flex items-center gap-2.5">
@@ -1085,13 +1082,15 @@ export default function RidePage() {
                     <AlertTriangle size={16} />
                   </div>
                   <div>
-                    <h3 className="text-sm font-bold text-[var(--text-primary)] tracking-tight">{t("cancellation.modalTitle", "Cancel Ride")}</h3>
+                    <h2 id="ride-cancel-title" data-dialog-heading tabIndex={-1} className="text-sm font-bold text-[var(--text-primary)] tracking-tight">{t("cancellation.modalTitle", "Cancel Ride")}</h2>
                     <p className="text-[11px] text-[var(--text-secondary)] font-medium">{t("cancellation.reviewPolicy", "Review policy & select reason")}</p>
                   </div>
                 </div>
                 <button
+                  type="button" aria-label="Keep ride and close cancellation"
+                  disabled={cancellingRide}
                   onClick={() => setShowCancelConfirm(false)}
-                  className="w-7 h-7 rounded-[8px] border border-[var(--border-default)] hover:bg-[#ddede8] dark:hover:bg-[#263d54] flex items-center justify-center text-[var(--text-primary)] transition cursor-pointer"
+                  className="size-11 rounded-[8px] border border-[var(--border-default)] hover:bg-[#ddede8] dark:hover:bg-[#263d54] flex items-center justify-center text-[var(--text-primary)] transition cursor-pointer"
                 >
                   ✕
                 </button>
@@ -1104,7 +1103,6 @@ export default function RidePage() {
                   const elapsedSec = getElapsedAcceptanceSeconds();
                   const hasDriverAccepted = Boolean(booking?.acceptedAt || booking?.status === "confirmed");
                   const hasDriverArrived = Boolean(booking?.pickupOtp) || (distanceToPickup > 0 && distanceToPickup <= 0.15);
-                  const isDriverEnRoute = distanceToPickup > 0 && distanceToPickup <= 2.5;
 
                   return (
                     <div className="space-y-3">
@@ -1136,9 +1134,9 @@ export default function RidePage() {
 
                       {/* Authoritative Dynamic Policy Evaluation Banner */}
                       {fetchingQuote ? (
-                        <div className="bg-[var(--surface-raised)] border border-[var(--border-default)] rounded-[8px] p-4 flex items-center justify-center gap-2.5 text-[var(--text-secondary)] text-xs">
+                        <div role="status" className="bg-[var(--surface-raised)] border border-[var(--border-default)] rounded-[8px] p-4 flex items-center justify-center gap-2.5 text-[var(--text-secondary)] text-xs">
                           <span className="w-4 h-4 rounded-full border-2 border-[#142238]/20 dark:border-[#365671]/40 border-t-[#142238] dark:border-t-[#365671] animate-spin" />
-                          <span>{t("cancellation.evaluatingFee", "Evaluating cancellation fee with pricing engine...")}</span>
+                          <span>{t("cancellation.evaluatingFee", "Checking the cancellation fee…")}</span>
                         </div>
                       ) : cancellationQuote ? (
                         cancellationQuote.feeApplied && cancellationQuote.fee > 0 ? (
@@ -1196,14 +1194,10 @@ export default function RidePage() {
                           </div>
                         )
                       ) : (
-                        <div className="bg-[var(--surface-raised)] border border-[var(--border-default)] rounded-[8px] p-3.5 text-left shadow-xs">
-                          <div className="flex items-center gap-1.5 text-[var(--text-primary)] text-xs font-bold mb-1">
-                            <CheckCircle2 size={15} className="text-[#142238] dark:text-[#D7AC62] flex-shrink-0" />
-                            <span>{t("cancellation.zeroFee", "Zero Cancellation Fee")}</span>
-                          </div>
-                          <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
-                            {t("cancellation.zeroFeeDesc", "No penalty applies. You can cancel now with full peace of mind.")}
-                          </p>
+                        <div role="status" className="space-y-2 rounded-[8px] border border-[var(--border-default)] p-3.5 text-left">
+                          <p className="text-sm font-semibold">Cancellation fee unavailable</p>
+                          <p className="text-xs text-[var(--text-secondary)]">Try checking again before cancelling. A fee may apply.</p>
+                          <button type="button" onClick={() => fetchCancellationQuote(selectedReason)} className="min-h-11 px-2 text-sm font-semibold underline underline-offset-4">Check fee again</button>
                         </div>
                       )}
                     </div>
@@ -1211,48 +1205,27 @@ export default function RidePage() {
                 })()}
 
                 {/* Reasons List */}
-                <div>
-                  <p className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)] mb-2">{t("cancellation.selectReason", "Please tell us why you are cancelling:")}</p>
+                <fieldset>
+                  <legend className="mb-2 text-sm font-semibold">{t("cancellation.selectReason", "Please tell us why you are cancelling:")}</legend>
                   <div className="space-y-1.5">
-                    {CANCELLATION_REASONS.map((r) => {
-                      const isSelected = selectedReason === r;
-                      return (
-                        <button
-                          key={r}
-                          type="button"
-                          onClick={() => {
-                            setSelectedReason(r);
-                            fetchCancellationQuote(r);
-                          }}
-                          className={`w-full text-left px-3.5 py-2.5 rounded-[8px] text-xs transition-all flex items-center justify-between border cursor-pointer ${
-                            isSelected
-                              ? "bg-[#142238] dark:bg-[#365671] text-white border-[#142238] dark:border-[#365671] font-bold shadow-xs"
-                              : "bg-[var(--surface-raised)] hover:bg-[#f3f8f6] dark:hover:bg-[#25362C] text-[var(--text-primary)] border-[var(--border-default)]"
-                          }`}
-                        >
-                          <span>{t(REASON_KEY_MAP[r] || r, r)}</span>
-                          <span
-                            className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center flex-shrink-0 ml-2 ${
-                              isSelected ? "border-white bg-white" : "border-[var(--border-default)] bg-white dark:bg-[#1a2d45]"
-                            }`}
-                          >
-                            {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-[#142238] dark:bg-[#365671]" />}
-                          </span>
-                        </button>
-                      );
-                    })}
+                    {CANCELLATION_REASONS.map((reason) => (
+                      <label key={reason} className="flex min-h-11 items-center gap-2 rounded-[8px] border border-[var(--border-interactive)] px-3 py-2 text-sm has-[:checked]:bg-[var(--surface-subtle)]">
+                        <input type="radio" name="ride-cancellation-reason" checked={selectedReason === reason}
+                          onChange={() => { setSelectedReason(reason); fetchCancellationQuote(reason); }} />
+                        {t(REASON_KEY_MAP[reason] || reason, reason)}
+                      </label>
+                    ))}
                   </div>
-
                   {selectedReason === "Other reason" && (
-                    <textarea
-                      value={customReasonNote}
-                      onChange={(e) => setCustomReasonNote(e.target.value)}
-                      placeholder="Please specify your cancellation reason..."
-                      className="w-full text-xs p-3 border border-[var(--border-default)] rounded-[8px] outline-none focus:border-[#142238] dark:focus:border-[#365671] mt-2.5 resize-none text-[var(--text-primary)] bg-[var(--surface-raised)]"
-                      rows={2}
-                    />
+                    <div className="mt-2.5">
+                      <label htmlFor="ride-cancel-note" className="mb-1 block text-sm font-medium">Additional detail (optional)</label>
+                      <textarea id="ride-cancel-note" value={customReasonNote}
+                        onChange={(event) => setCustomReasonNote(event.target.value)} rows={2}
+                        className="w-full rounded-[8px] border border-[var(--border-interactive)] bg-[var(--surface-raised)] p-3 text-sm text-[var(--text-primary)]" />
+                    </div>
                   )}
-                </div>
+                </fieldset>
+                {showCancelError && <p role="alert" className="text-sm font-semibold text-[var(--text-primary)]">{showCancelError}</p>}
               </div>
 
               {/* Actions Footer */}
@@ -1268,60 +1241,19 @@ export default function RidePage() {
                 <button
                   type="button"
                   onClick={confirmCancelRide}
-                  disabled={!selectedReason || cancellingRide}
-                  className="flex-1 py-3 bg-[#E34222] hover:bg-[#a0321e] text-white rounded-[8px] text-xs font-bold uppercase tracking-wider transition active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+                  disabled={!selectedReason || cancellingRide || fetchingQuote}
+                  className="flex-1 py-3 bg-rose-800 hover:bg-rose-900 text-white rounded-[8px] text-xs font-bold uppercase tracking-wider transition active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
                 >
                   {cancellingRide ? (
-                    <span className="w-4 h-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />
+                    <span role="status">Cancelling ride…</span>
                   ) : (
                     t("cancellation.confirmCancel", "Confirm Cancellation")
                   )}
                 </button>
               </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Custom Error Modal */}
-      <AnimatePresence>
-        {showCancelError && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/60 flex items-center justify-center z-[9999] px-4"
-          >
-            <motion.div
-              initial={{ scale: 0.98, y: 15 }}
-              animate={{ scale: 1, y: 0 }}
-              exit={{ scale: 0.98, y: 15 }}
-              transition={{ duration: 0.2 }}
-              className="bg-[var(--surface-raised)] w-full max-w-sm rounded-[16px] shadow-2xl overflow-hidden border border-[var(--border-default)]"
-            >
-              <div className="p-6 text-center space-y-4">
-                <div className="w-12 h-12 bg-[#E34222]/10 rounded-[10px] flex items-center justify-center mx-auto text-[#a03226] dark:text-[#ff9d89]">
-                  <XCircle size={24} />
-                </div>
-                <div className="space-y-1">
-                  <h3 className="text-base font-bold text-[var(--text-primary)]">Error</h3>
-                  <p className="text-[var(--text-secondary)] text-xs font-medium leading-relaxed">
-                    {showCancelError}
-                  </p>
-                </div>
-              </div>
-              <div className="px-6 pb-6 pt-2">
-                <button
-                  onClick={() => setShowCancelError(null)}
-                  className="w-full py-3 bg-[var(--brand-primary)] hover:bg-[var(--brand-strong)] text-white rounded-[8px] text-xs font-bold uppercase tracking-wider transition active:scale-[0.98] cursor-pointer shadow-xs"
-                >
-                  Okay
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          </div>
+        </AccessibleDialog>
+      )}
 
       {(showPanicConfirm || showSafetyCheckIn) && (
         <EmergencySosDialog

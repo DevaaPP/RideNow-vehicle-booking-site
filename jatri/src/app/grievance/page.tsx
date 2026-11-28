@@ -18,7 +18,7 @@ export default function GrievancePage() {
         {/* 1. Legal Entity Identification */}
         <section className="space-y-4">
           <h2 className="font-serif text-xl sm:text-2xl text-[var(--text-primary)] flex items-center gap-2">
-            <Building size={20} className="text-[var(--page-accent)]" /> 1. Legal Entity Details
+            <Building aria-hidden="true" size={20} className="text-[var(--page-accent)]" /> 1. Legal Entity Details
           </h2>
           <div className="grid sm:grid-cols-2 gap-3 text-xs">
             <div className="p-4 bg-[var(--surface-raised)] rounded-[10px] border border-[var(--border-default)]/70">
@@ -43,7 +43,7 @@ export default function GrievancePage() {
         {/* 2. Statutory Grievance Officer */}
         <section className="space-y-4">
           <h2 className="font-serif text-xl sm:text-2xl text-[var(--text-primary)] flex items-center gap-2">
-            <HelpCircle size={20} className="text-[var(--page-accent)]" /> 2. Statutory Grievance Officer
+            <HelpCircle aria-hidden="true" size={20} className="text-[var(--page-accent)]" /> 2. Statutory Grievance Officer
           </h2>
           <p className="text-sm sm:text-base text-[var(--text-secondary)]">
             In accordance with Rule 5(9) of the Consumer Protection (E-Commerce) Rules, 2020 and the DPDP Act, 2023, the contact details of the Grievance Officer are set out below:
@@ -60,13 +60,13 @@ export default function GrievancePage() {
         {/* 3. Three-Tier Escalation Matrix */}
         <section className="space-y-4">
           <h2 className="font-serif text-xl sm:text-2xl text-[var(--text-primary)] flex items-center gap-2">
-            <Clock size={20} className="text-[var(--page-accent)]" /> 3. Complaint Escalation Matrix
+            <Clock aria-hidden="true" size={20} className="text-[var(--page-accent)]" /> 3. Complaint Escalation Matrix
           </h2>
           <div className="space-y-3 text-xs">
             <div className="p-4 bg-[var(--surface-raised)] rounded-[10px] border border-[var(--border-default)]/70">
-              <div className="flex items-center justify-between font-bold text-[var(--text-primary)] mb-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 font-bold text-[var(--text-primary)] mb-1">
                 <span>Level 1: 24×7 In-App & Email Customer Support</span>
-                <span className="text-[10px] font-black uppercase bg-[var(--page-tint)] text-[var(--page-accent)] px-2 py-0.5 rounded-full">TAT: 2–24 Hours</span>
+                <span className="text-[10px] font-black uppercase bg-[var(--page-tint)] text-[var(--page-accent)] px-2 py-0.5 rounded-full">2–24 Hours</span>
               </div>
               <p className="text-[var(--text-secondary)] leading-relaxed">
                 Submit an inquiry via our <Link href="/contact" className="text-[var(--page-accent)] font-bold underline">Help Center</Link> or email <a href="mailto:support@ridenow.in" className="text-[var(--page-accent)] underline">support@ridenow.in</a>. Most booking, fare, and wallet queries are resolved within 24 hours.
@@ -74,9 +74,9 @@ export default function GrievancePage() {
             </div>
 
             <div className="p-4 bg-[var(--surface-raised)] rounded-[10px] border border-[var(--border-default)]/70">
-              <div className="flex items-center justify-between font-bold text-[var(--text-primary)] mb-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 font-bold text-[var(--text-primary)] mb-1">
                 <span>Level 2: Escalation to Grievance Officer</span>
-                <span className="text-[10px] font-black uppercase bg-[var(--page-tint)] text-[var(--page-accent)] px-2 py-0.5 rounded-full">TAT: 48 Hours Ack / 15 Days Resolution</span>
+                <span className="text-[10px] font-black uppercase bg-[var(--page-tint)] text-[var(--page-accent)] px-2 py-0.5 rounded-full">48 Hours Ack / 15 Days Resolution</span>
               </div>
               <p className="text-[var(--text-secondary)] leading-relaxed">
                 If your issue remains unresolved after Level 1, quote your Ticket/Booking ID and email <a href="mailto:grievance@ridenow.in" className="text-[var(--page-accent)] underline">grievance@ridenow.in</a>. Acknowledged within 48 hours under statutory guidelines.
@@ -84,7 +84,7 @@ export default function GrievancePage() {
             </div>
 
             <div className="p-4 bg-[var(--surface-raised)] rounded-[10px] border border-[var(--border-default)]/70">
-              <div className="flex items-center justify-between font-bold text-[var(--text-primary)] mb-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 font-bold text-[var(--text-primary)] mb-1">
                 <span>Level 3: Regulatory & Consumer Fora</span>
                 <span className="text-[10px] font-black uppercase bg-[var(--policy-danger-bg)] text-[var(--policy-danger)] px-2 py-0.5 rounded-full">Statutory Escalation</span>
               </div>

@@ -11,10 +11,10 @@ import { readSavedPlaceShortcut } from "@/lib/savedPlaceShortcut";
 import styles from "./landing.module.css";
 
 const services = [
-  { key: "local", title: "Everyday rides", detail: "Autos, bikes and cabs", href: "/book?category=cars", Icon: CarFront },
-  { key: "outstation", title: "Outstation", detail: "Go beyond the city", href: "/book?category=cars&service=outstation", Icon: Route },
-  { key: "schedule", title: "Scheduled rides", detail: "Pick a time that suits you", href: "/book?reserve=true", Icon: CalendarDays },
-  { key: "goods", title: "Parcel & cargo", detail: "Send something across town", href: "/book?category=trucks&serviceMode=logistics", Icon: Package },
+  { key: "local", title: "Everyday rides", detail: "Autos, bikes and cabs", href: "/book?category=cars&fresh=true", Icon: CarFront },
+  { key: "outstation", title: "Outstation", detail: "Go beyond the city", href: "/book?category=cars&service=outstation&fresh=true", Icon: Route },
+  { key: "schedule", title: "Scheduled rides", detail: "Pick a time that suits you", href: "/book?reserve=true&fresh=true", Icon: CalendarDays },
+  { key: "goods", title: "Parcel & cargo", detail: "Send something across town", href: "/book?category=trucks&serviceMode=logistics&fresh=true", Icon: Package },
 ];
 
 const destinations = [
@@ -32,7 +32,7 @@ function Weave({ className }: { className?: string }) {
 }
 
 function toBooking(drop: string, lat?: number, lng?: number) {
-  const params = new URLSearchParams({ drop, category: "cars" });
+  const params = new URLSearchParams({ drop, category: "cars", fresh: "true" });
   if (lat !== undefined && lng !== undefined) {
     params.set("dropLat", String(lat));
     params.set("dropLng", String(lng));
@@ -45,7 +45,8 @@ export default function PublicHome() {
   const router = useRouter();
 
   function goToSavedPlace(type: "home" | "work") {
-    const address = readSavedPlaceShortcut(type, localStorage);
+    let address: string | null = null;
+    try { address = readSavedPlaceShortcut(type, window.localStorage); } catch {}
     router.push(address ? toBooking(address) : "/settings#saved-places");
   }
 
@@ -117,7 +118,7 @@ export default function PublicHome() {
           <p className={styles.eyebrow}><LocalizedText id="landing.driverLabel" fallback="For drivers" /></p>
           <h2><LocalizedText id="landing.driverTitle" fallback="Drive on roads you know." /></h2>
           <p><LocalizedText id="landing.driverDetail" fallback="Join Jaatri as a driver partner and choose when you work." /></p>
-          <Link href="/partner/onboard/vehicle" className={styles.partnerLink}><LocalizedText id="landing.drive" fallback="Drive with Jaatri" /> <ArrowUpRight size={18} aria-hidden /></Link>
+          <Link href="/partner/onboard" className={styles.partnerLink}><LocalizedText id="landing.drive" fallback="Drive with Jaatri" /> <ArrowUpRight size={18} aria-hidden /></Link>
         </div>
         <div className={styles.safety}>
           <ShieldCheck size={29} strokeWidth={1.6} aria-hidden />

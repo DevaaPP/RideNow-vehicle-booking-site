@@ -70,6 +70,7 @@ export default function VideoKYCPage() {
   const [showRejectModal, setShowRejectModal] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
+  const [decisionError, setDecisionError] = useState("");
 
   /* ================= CAMERA PREVIEW ================= */
 
@@ -77,6 +78,7 @@ export default function VideoKYCPage() {
 const handleApprove = async () => {
   try {
     setActionLoading(true);
+    setDecisionError("");
 
     const res = await fetch("/api/admin/vendors/video-kyc/complete", {
       method: "PATCH",
@@ -95,7 +97,7 @@ const handleApprove = async () => {
     zpRef.current?.destroy(); // auto end call
     router.push("/admin/dashboard");
   } catch (err: any) {
-    alert(err.message);
+    setDecisionError(err.message || "Couldn’t save this decision. Try again.");
   } finally {
     setActionLoading(false);
   }
@@ -103,12 +105,13 @@ const handleApprove = async () => {
 
 const handleReject = async () => {
   if (!rejectReason.trim()) {
-    alert("Rejection reason required");
+    setDecisionError("Enter a reason before rejecting verification.");
     return;
   }
 
   try {
     setActionLoading(true);
+    setDecisionError("");
 
     const res = await fetch("/api/admin/vendors/video-kyc/complete", {
       method: "PATCH",
@@ -128,7 +131,7 @@ const handleReject = async () => {
     zpRef.current?.destroy();
     router.push("/admin/dashboard");
   } catch (err: any) {
-    alert(err.message);
+    setDecisionError(err.message || "Couldn’t save this decision. Try again.");
   } finally {
     setActionLoading(false);
   }
@@ -322,10 +325,10 @@ const handleReject = async () => {
             <div className={ui.kycToolbar} role="group" aria-label="Call actions">
               {isAdmin && (
                 <>
-                  <button type="button" className={ui.primary} onClick={() => setShowApproveModal(true)}>
+                  <button type="button" className={ui.primary} onClick={() => { setDecisionError(""); setShowApproveModal(true); }}>
                     <CheckCircle size={15} aria-hidden="true" />Approve
                   </button>
-                  <button type="button" className={ui.button} onClick={() => setShowRejectModal(true)}>
+                  <button type="button" className={ui.button} onClick={() => { setDecisionError(""); setShowRejectModal(true); }}>
                     <XCircle size={15} aria-hidden="true" />Reject
                   </button>
                 </>
@@ -353,7 +356,7 @@ const handleReject = async () => {
           <div className={ui.preflight}>
             <section className={ui.preview} aria-label="Camera preview">
               <div className={ui.previewStage}>
-                <video ref={previewRef} autoPlay muted playsInline aria-label="Your camera preview" />
+                <video ref={previewRef} autoPlay muted playsInline aria-hidden="true" />
                 {(!cameraOn || !stream) && (
                   <p className={ui.previewOff}>
                     <VideoOff size={24} aria-hidden="true" />
@@ -389,6 +392,7 @@ const handleReject = async () => {
                   <small>{stream ? micOn ? "On" : "Off" : "Unavailable"}</small>
                 </button>
               </div>
+              <p className="sr-only" role="status">{loading ? "Connecting to your verification call…" : ""}</p>
               {callError && <p role="alert" className={ui.callNotice}>{callError}</p>}
               <button type="button" onClick={startCall} disabled={loading || !roomId}
                 className={`${ui.primary} ${ui.kycJoin}`}>
@@ -404,11 +408,11 @@ const handleReject = async () => {
       </main>
 
       <AdminDecisionDialog open={showApproveModal} title="Approve video verification?"
-        confirmLabel="Approve" loading={actionLoading} onClose={() => setShowApproveModal(false)} onConfirm={handleApprove}>
+        confirmLabel="Approve" error={decisionError} loading={actionLoading} onClose={() => setShowApproveModal(false)} onConfirm={handleApprove}>
         <p className={ui.secondary}>Approve only after you finish reviewing the driver’s identity.</p>
       </AdminDecisionDialog>
       <AdminDecisionDialog open={showRejectModal} title="Reject video verification?"
-        confirmLabel="Reject" loading={actionLoading} destructive confirmDisabled={!rejectReason.trim()}
+        confirmLabel="Reject" error={decisionError} loading={actionLoading} destructive confirmDisabled={!rejectReason.trim()}
         onClose={() => setShowRejectModal(false)} onConfirm={handleReject}>
         <label className={ui.secondary}>
           Rejection reason

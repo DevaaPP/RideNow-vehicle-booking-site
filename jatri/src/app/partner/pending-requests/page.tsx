@@ -2,7 +2,7 @@
 
 
 
-import { PartnerPageTitle, PartnerWorkspaceNav } from "@/features/partner/components/PartnerWorkspace";
+import { PartnerPageTitle, PartnerWorkspaceNav, partnerSecondaryAction } from "@/features/partner/components/PartnerWorkspace";
 import { useEffect, useRef, useState } from "react";
 import axios from "axios";
 import Link from "next/link";
@@ -31,6 +31,7 @@ export default function VendorPendingPage() {
   const router = useRouter();
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [action, setAction] = useState<{ id: string; kind: "accept" | "decline" } | null>(null);
   const actionRef = useRef<typeof action>(null);
   const dismissed = useRef(new Set<string>());
@@ -43,10 +44,11 @@ export default function VendorPendingPage() {
     try {
       const res = await axios.get("/api/partner/bookings/pending");
       const list: Booking[] = (res.data.bookings || []).filter((item: Booking) => !dismissed.current.has(item._id));
+      setLoadError(false);
       setBookings(list);
       if (!actionRef.current && list.length > 0) setActiveDispatch((current) => current ?? list[0]);
     } catch {
-      setBookings([]);
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
@@ -137,11 +139,16 @@ export default function VendorPendingPage() {
           <p role="alert">{actionError}</p>
           <Link href="/partner/active-ride" className="inline-flex min-h-11 items-center font-semibold underline">Check active ride</Link>
         </div>}
+        {loadError && <div className="mb-4 rounded-lg border border-[var(--border-default)] p-4">
+          <p role="alert" className="mb-2 text-sm">Couldn’t refresh ride requests. Check your connection and try again.</p>
+          <button type="button" className={partnerSecondaryAction} onClick={() => { setLoading(true); setLoadError(false); void fetchPendingBookings(); }}>Refresh requests</button>
+        </div>}
         {loading ? (
-          <div className="flex justify-center py-20">
-            <Loader2 className="animate-spin w-8 h-8 text-[var(--accent-ink)]" />
+          <div role="status" className="flex items-center justify-center gap-2 py-20 text-sm text-[var(--text-secondary)]">
+            <Loader2 aria-hidden="true" className="size-5 motion-safe:animate-spin" />
+            Checking for ride requests…
           </div>
-        ) : bookings.length === 0 ? (
+        ) : bookings.length === 0 ? !loadError && (
           <div className="bg-[var(--surface-raised)] rounded-[14px] border border-[var(--border-default)] p-8 sm:p-16 text-center ">
             <h2 className="text-lg font-semibold">No requests right now</h2>
             <p className="mt-1 text-sm text-[var(--text-secondary)]">New offers will appear here while you are online.</p>

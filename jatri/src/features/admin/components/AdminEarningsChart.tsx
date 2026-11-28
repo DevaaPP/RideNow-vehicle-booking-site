@@ -8,6 +8,7 @@ type Earnings = { date: string; earnings: number };
 const rupees = new Intl.NumberFormat("en-IN", { currency: "INR", style: "currency", maximumFractionDigits: 2 });
 
 export default function AdminEarningsChart() {
+  const [attempt, setAttempt] = useState(0);
   const [series, setSeries] = useState<Earnings[]>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
 
@@ -20,7 +21,7 @@ export default function AdminEarningsChart() {
       })
       .catch(() => { if (!controller.signal.aborted) setStatus("error"); });
     return () => controller.abort();
-  }, []);
+  }, [attempt]);
 
   const total = series.reduce((sum, day) => sum + day.earnings, 0);
   const max = Math.max(1, ...series.map((day) => day.earnings));
@@ -31,10 +32,13 @@ export default function AdminEarningsChart() {
           <h3 className={styles.panelTitle}>Daily earnings</h3>
           <p className={styles.secondary}>Last seven days</p>
         </div>
-        {status === "ready" && series.length > 0 && <strong className={styles.weekTotal} aria-label="Weekly total">{rupees.format(total)}</strong>}
+        {status === "ready" && series.length > 0 && <strong className={styles.weekTotal}><span className="sr-only">Weekly total: </span>{rupees.format(total)}</strong>}
       </div>
       {status === "loading" && <p className={styles.secondary} role="status">Loading daily earnings…</p>}
-      {status === "error" && <p className={styles.secondary} role="alert">Daily earnings are unavailable.</p>}
+      {status === "error" && <div className={styles.actionRow}>
+        <p className={styles.secondary} role="alert">Daily earnings are unavailable.</p>
+        <button type="button" className={styles.button} onClick={() => { setStatus("loading"); setAttempt((n) => n + 1); }}>Retry daily earnings</button>
+      </div>}
       {status === "ready" && !series.length && <p className={styles.secondary}>No daily earnings are recorded.</p>}
       {status === "ready" && series.length > 0 && (
         <>

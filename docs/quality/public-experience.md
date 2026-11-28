@@ -1,0 +1,16 @@
+# Public journeys: UX and accessibility evidence
+
+Scope: landing page (mobile and desktop), Explore, nearby search, Fleet, FAQ, Contact, Safety, Photo Credits, shared public policy layout, Cancellation & Refund, Cookies, Grievance, Partner Terms, Payment Terms, Privacy, Terms, and the signed-in 404 fallback. Booking, settings, sign-in, group invites, tracking, and staff tools are separate journeys, even where linked by a public page.
+
+| UX rules | Changes and checks |
+| --- | --- |
+| 1, 3, 7, 12, 13, 16, 19 | Start with one strong planner action. Use familiar labeled destination field and keyboard suggestions. Mobile landing previews four vehicle types in a two-column grid; the complete catalog is one link away. Nearby search shows category availability rather than separate booking buttons for anonymized entries, and hands off to the same planner other entry points use. Fleet uses shared vehicle data and one fare handoff per card instead of potentially stale rate captions. The 404 prioritizes ride planning without repeating the action. |
+| 2, 4, 5, 8, 9, 17 | Related actions are beside the relevant fields and lists. Related policies are secondary to the current article. The emergency action precedes the policy text. The nearby page groups pickup and destination, shows state beside results, and retains a quiet retry. Added or revised prominent public controls generally have 44 CSS px targets; in-line text links are retained where appropriate. Headings, labels, named landmarks, and row/column table headers connect information semantically. |
+| 6, 10, 11, 14, 15, 18, 20 | Searches announce loading, no results, unavailable results, and a usable next step. Typing a destination or retrying a nearby lookup keeps the route. Location denial no longer throws the rider into a different screen. Enter, Arrow keys and Escape work with Explore suggestions; no ride is committed by the planner handoff. Step-by-step progress is not applicable to read-only pages; the booking handoff states where to see the fare and request a ride. The local fixture asserts quick Explore feedback; it does not measure production latency. |
+
+## Verification boundaries
+
+- Run `e2e/public-journeys.mjs` against a local production build. It limits requests to the local origin and mocks destination search, permission denial and nearby results. It exercises 320px dark and 1280px light, checks public-page reflow, and scans static public content plus dynamic destination and search-result states with axe WCAG A/AA tags. Automated checks do not cover every applicable criterion.
+- Guest paths unknown to the proxy redirect to the home page; the real 404 needs a signed-in rider fixture. The simplification does not change access-control behavior.
+- No real rides, calls, authentication credentials, support contacts, payment requests, geolocation permissions, or external integrations were exercised. Published policy and contact information was not independently verified.
+- Native screen reader and real-device trials, other browser engines, all language variations, complete 200% text resizing/text-spacing checks and overlaid focus under all conditions remain separate from the local checks. Do not present these tests as site-wide WCAG 2.2 AA conformance.

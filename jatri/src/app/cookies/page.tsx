@@ -24,7 +24,7 @@ export default function CookiePolicyPage() {
         {/* 1. What are Cookies */}
         <section className="space-y-3">
           <h2 className="font-serif text-xl sm:text-2xl text-[var(--text-primary)] flex items-center gap-2">
-            <Cookie size={20} className="text-[var(--page-accent)]" /> 1. Overview of Tracking Technologies
+            <Cookie aria-hidden="true" size={20} className="text-[var(--page-accent)]" /> 1. Overview of Tracking Technologies
           </h2>
           <p className="text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed">
             Cookies and browser web storage (SessionStorage and LocalStorage) are compact text records saved on your smartphone, tablet, or computer when you visit or book a ride on Jaatri.
@@ -37,7 +37,7 @@ export default function CookiePolicyPage() {
         {/* 2. Categories of Storage */}
         <section className="space-y-5">
           <h2 className="font-serif text-xl sm:text-2xl text-[var(--text-primary)] flex items-center gap-2">
-            <Database size={20} className="text-[var(--page-accent)]" /> 2. Types of Cookies We Use
+            <Database aria-hidden="true" size={20} className="text-[var(--page-accent)]" /> 2. Types of Cookies We Use
           </h2>
 
           <div className="space-y-4">
@@ -87,7 +87,7 @@ export default function CookiePolicyPage() {
         {/* 3. Third-Party Integrations */}
         <section className="space-y-3">
           <h2 className="font-serif text-xl sm:text-2xl text-[var(--text-primary)] flex items-center gap-2">
-            <Cpu size={20} className="text-[var(--page-accent)]" /> 3. Third-Party Infrastructure Providers
+            <Cpu aria-hidden="true" size={20} className="text-[var(--page-accent)]" /> 3. Third-Party Infrastructure Providers
           </h2>
           <p className="text-sm sm:text-base text-[var(--text-secondary)]">
             Jaatri partners with specialized service providers who may set technical cookies required to complete their services:
@@ -102,7 +102,7 @@ export default function CookiePolicyPage() {
         {/* 4. Cookie Management */}
         <section className="space-y-3">
           <h2 className="font-serif text-xl sm:text-2xl text-[var(--text-primary)] flex items-center gap-2">
-            <SlidersHorizontal size={20} className="text-[var(--page-accent)]" /> 4. Controlling Your Cookie Preferences
+            <SlidersHorizontal aria-hidden="true" size={20} className="text-[var(--page-accent)]" /> 4. Controlling Your Cookie Preferences
           </h2>
           <p className="text-sm sm:text-base text-[var(--text-secondary)]">
             You maintain full sovereignty over your browser data:
@@ -116,7 +116,7 @@ export default function CookiePolicyPage() {
         {/* 5. Contact */}
         <section className="space-y-3">
           <h2 className="font-serif text-xl sm:text-2xl text-[var(--text-primary)] flex items-center gap-2">
-            <HelpCircle size={20} className="text-[var(--page-accent)]" /> 5. Questions Regarding Cookies
+            <HelpCircle aria-hidden="true" size={20} className="text-[var(--page-accent)]" /> 5. Questions Regarding Cookies
           </h2>
           <p className="text-[var(--text-secondary)] text-sm sm:text-base leading-relaxed">
             For technical inquiries regarding Jaatri data telemetry or session management, contact our Data Privacy Officer at <a href="mailto:privacy@ridenow.in" className="text-[var(--page-accent)] font-bold underline">privacy@ridenow.in</a> or visit our <Link href="/grievance" className="text-[var(--page-accent)] font-bold underline">Grievance Redressal Desk</Link>.

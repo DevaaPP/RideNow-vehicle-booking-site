@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useEffect, useState } from "react";
+import React, { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import RiderPageHead from "@/features/rider/components/RiderPageHead";
@@ -17,15 +17,9 @@ import {
 function ReferralContent() {
   const searchParams = useSearchParams();
   const { status } = useSession();
-  const [urlCode, setUrlCode] = useState<string | null>(null);
+  const urlCode = (searchParams.get("code") || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
   const [showAuthModal, setShowAuthModal] = useState(false);
 
-  useEffect(() => {
-    const code = searchParams.get("code");
-    if (code) {
-      setUrlCode(code.toUpperCase());
-    }
-  }, [searchParams]);
 
   return (
     <div className="min-h-screen bg-[var(--background)] text-[var(--text-primary)] flex flex-col font-sans">
@@ -64,16 +58,16 @@ function ReferralContent() {
         {/* Authenticated Dashboard */}
         {status === "authenticated" && (
           <div className="space-y-6">
-            <ReferralShareCard />
+            <ReferralShareCard initialCode={urlCode || ""} />
           </div>
         )}
 
         {/* Rules & Transparency Section */}
         <div className="bg-[var(--surface-raised)] border border-[var(--border-default)] rounded-[14px] p-5 sm:p-6 space-y-4">
-          <h3 className="text-sm sm:text-base font-bold text-[var(--text-primary)] flex items-center gap-2">
+          <h2 className="text-sm sm:text-base font-bold text-[var(--text-primary)] flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-[#213650] dark:text-[#91f2ce]" />
             Referral Programme Guidelines
-          </h3>
+          </h2>
           <ul className="text-xs text-[var(--text-secondary)] space-y-2 list-disc list-inside">
             <li>
               <strong>New User Benefit:</strong> ₹30 discount applies automatically at checkout on the referee&apos;s first ride with a minimum fare of ₹100.

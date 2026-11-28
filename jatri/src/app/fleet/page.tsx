@@ -3,90 +3,26 @@ import Image from "next/image";
 import Link from "next/link";
 import { PublicHeading, PublicLink, PublicPage } from "@/shared/components/public/PublicPage";
 import styles from "@/shared/components/public/public-page.module.css";
-import { VEHICLE_OPTIONS } from "@/lib/vehicleConfig";
+import { VEHICLE_OPTIONS, type VehicleOption } from "@/lib/vehicleConfig";
 
-interface FleetCategory {
-  id: string;
-  name: string;
-  description: string;
-  price: string;
-  capacity: string;
+const catalog = Object.values(VEHICLE_OPTIONS);
+
+function capacityLabel(option: VehicleOption) {
+  if (typeof option.maxWeightKg === "number") {
+    return `Up to ${option.maxWeightKg.toLocaleString("en-IN")} kg`;
+  }
+  if (option.passengerCapacity === 1) return "1 passenger";
+  return `${option.passengerCapacity ?? 0} passengers`;
 }
 
-const FLEET_CATEGORIES: FleetCategory[] = [
-  {
-    id: "scooty",
-    name: VEHICLE_OPTIONS.scooty.label,
-    description: VEHICLE_OPTIONS.scooty.tagline,
-    price: "Starting from ₹7/km",
-    capacity: "1 Passenger",
-  },
-  {
-    id: "bike",
-    name: VEHICLE_OPTIONS.bike.label,
-    description: VEHICLE_OPTIONS.bike.tagline,
-    price: "Starting from ₹8/km",
-    capacity: "1 Passenger",
-  },
-  {
-    id: "auto",
-    name: VEHICLE_OPTIONS.auto.label,
-    description: VEHICLE_OPTIONS.auto.tagline,
-    price: "Starting from ₹11.5/km",
-    capacity: "3 Passengers",
-  },
-  {
-    id: "e-rickshaw",
-    name: VEHICLE_OPTIONS["e-rickshaw"].label,
-    description: VEHICLE_OPTIONS["e-rickshaw"].tagline,
-    price: "Starting from ₹8/km",
-    capacity: "3 Passengers (Eco)",
-  },
-  {
-    id: "mini",
-    name: VEHICLE_OPTIONS.mini.label,
-    description: VEHICLE_OPTIONS.mini.tagline,
-    price: "Starting from ₹13.5/km",
-    capacity: "4 Passengers (AC)",
-  },
-  {
-    id: "car",
-    name: VEHICLE_OPTIONS.car.label,
-    description: VEHICLE_OPTIONS.car.tagline,
-    price: "Starting from ₹16.5/km",
-    capacity: "4 Passengers (Sedan)",
-  },
-  {
-    id: "priority",
-    name: VEHICLE_OPTIONS.priority.label,
-    description: VEHICLE_OPTIONS.priority.tagline,
-    price: "Starting from ₹21/km",
-    capacity: "6 Passengers (SUV)",
-  },
-  {
-    id: "loading",
-    name: VEHICLE_OPTIONS.loading.label,
-    description: VEHICLE_OPTIONS.loading.tagline,
-    price: "Starting from ₹20/km",
-    capacity: "Up to 500 kg Cargo",
-  },
-  {
-    id: "truck",
-    name: VEHICLE_OPTIONS.truck.label,
-    description: VEHICLE_OPTIONS.truck.tagline,
-    price: "Starting from ₹35/km",
-    capacity: "Up to 2,000 kg Freight",
-  },
-];
-
 export default function FleetPage() {
-  const passenger = FLEET_CATEGORIES.filter(({ id }) => id !== "truck" && id !== "loading");
-  const cargo = FLEET_CATEGORIES.filter(({ id }) => id === "truck" || id === "loading");
+  const passenger = catalog.filter(({ serviceMode }) => serviceMode === "passenger");
+  const cargo = catalog.filter(({ serviceMode }) => serviceMode === "logistics");
 
   return (
     <PublicPage>
       <PublicHeading label="The Jaatri fleet" title="A ride for the road ahead." side={<PublicLink href="/book?fresh=true">Get a fare estimate</PublicLink>}>
-        A toto for a short trip, an AC sedan for the airport, or a cargo vehicle for the next delivery. Pick what fits your journey.
+        Compare passenger and cargo options, then enter your route to see a fare estimate for the ride you choose.
       </PublicHeading>
 
       <p className={`${styles.sectionNote} mb-6`}>Vehicle illustrations show the category, not the exact model assigned to your trip.{" "}<Link href="/photo-credits" className="underline underline-offset-2">Image credits</Link></p>
@@ -108,7 +44,7 @@ export default function FleetPage() {
   );
 }
 
-function FleetGroup({ title, caption, variants }: { title: string; caption: string; variants: FleetCategory[] }) {
+function FleetGroup({ title, caption, variants }: { title: string; caption: string; variants: VehicleOption[] }) {
   return (
     <section aria-label={title}>
       <div className="mb-4 sm:mb-6">
@@ -117,7 +53,7 @@ function FleetGroup({ title, caption, variants }: { title: string; caption: stri
       </div>
       <div className={styles.studioGrid}>
         {variants.map((option) => (
-          <Link key={option.id} href={`/book?vehicle=${option.id}&fresh=true`} className={styles.card}>
+          <Link key={option.id} href={`/book?vehicle=${option.id}&fresh=true`} className={styles.card} aria-labelledby={`fleet-${option.id}-name fleet-${option.id}-cta`} aria-describedby={`fleet-${option.id}-capacity fleet-${option.id}-use`}>
             <div className={styles.studioTile}>
               <Image
                 src={`/vehicle-art/${option.id}.webp`}
@@ -127,11 +63,11 @@ function FleetGroup({ title, caption, variants }: { title: string; caption: stri
               />
             </div>
             <div className={styles.cardBody}>
-              <p className={styles.number}>{option.capacity}</p>
-              <h3 className={`${styles.cardName} ${styles.studioName}`}>{option.name}</h3>
-              <p className={styles.cardDescription}>{option.description}</p>
+              <p className={styles.number} id={`fleet-${option.id}-capacity`}>{capacityLabel(option)}</p>
+              <h3 className={`${styles.cardName} ${styles.studioName}`} id={`fleet-${option.id}-name`}>{option.label}</h3>
+              <p className={styles.cardDescription} id={`fleet-${option.id}-use`}>{option.tagline}</p>
               <div className={styles.cardMeta}>
-                <span className={styles.studioMoney}>{option.price.replace("Starting from ", "From ")}</span>
+                <span id={`fleet-${option.id}-cta`}>See fare</span>
                 <ArrowRight size={17} aria-hidden="true" />
               </div>
             </div>

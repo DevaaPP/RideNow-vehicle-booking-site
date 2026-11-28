@@ -1,6 +1,6 @@
 "use client";
 
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import {
   Check,
   Lock,
@@ -44,6 +44,7 @@ import DriverPassengerPreferenceCard from "./DriverPassengerPreferenceCard";
 import dynamic from "next/dynamic";
 import { useTranslation } from "@/context/LanguageContext";
 import { useWakeLock } from "@/shared/hooks/useWakeLock";
+import AccessibleDialog from "@/shared/components/AccessibleDialog";
 
 const DriverLocationMap = dynamic(() => import("@/features/maps/components/DriverLocationMap"), { ssr: false });
 
@@ -123,30 +124,42 @@ export default function VendorDashboard({
   const [pricing, setPricing] = useState<PricingData | null>(initialPricing || null);
   const [loadingPricing, setLoadingPricing] = useState(!initialPricing);
   const [startingKyc, setStartingKyc] = useState(false);
+  const [kycError, setKycError] = useState("");
+  const [kycStatusMessage, setKycStatusMessage] = useState("");
 
   const startDriverKyc = async () => {
     try {
       setStartingKyc(true);
+      setKycError("");
       const res = await axios.post("/api/partner/video-kyc/start");
       if (res.data?.roomId) {
         router.push(`/video-kyc/${res.data.roomId}`);
+      } else {
+        setKycError("Couldn’t open the verification room. Try again.");
       }
     } catch (err: any) {
-      alert(err?.response?.data?.message || "Failed to start Video KYC");
+      setKycError(err?.response?.data?.message || "Couldn’t start video verification. Try again.");
     } finally {
       setStartingKyc(false);
     }
   };
 
   const requestKycAgain = async () => {
+    if (startingKyc) return;
     try {
+      setStartingKyc(true);
+      setKycError("");
+      setKycStatusMessage("");
       await axios.patch("/api/partner/video-kyc/request");
       const meRes = await axios.get("/api/me");
       if (meRes?.data) {
         dispatch(setUserData(meRes.data));
       }
+      setKycStatusMessage("Verification requested. Check this page for updates.");
     } catch (err: any) {
-      alert(err.response?.data?.message || "Error requesting Video KYC");
+      setKycError(err.response?.data?.message || "Couldn’t request video verification. Try again.");
+    } finally {
+      setStartingKyc(false);
     }
   };
 
@@ -327,6 +340,7 @@ export default function VendorDashboard({
             reason={currentUser?.videoKycRejectionReason || "Verification call could not be completed."}
             actionLabel="Request Again"
             onAction={requestKycAgain}
+            loading={startingKyc}
           />
         );
       }
@@ -365,6 +379,7 @@ export default function VendorDashboard({
           desc="Your documents are approved. Initiate live verification call to authenticate facial biometrics."
           button={startingKyc ? "Connecting..." : "Start Video KYC"}
           onClick={startDriverKyc}
+          loading={startingKyc}
         />
       );
     }
@@ -486,107 +501,43 @@ export default function VendorDashboard({
           </p>
         </div>
 
-        {/* MOBILE STEPPER */}
-        <div className="block md:hidden bg-[var(--surface-raised)] rounded-[14px] p-4 border border-[var(--border-default)] space-y-3 ">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold text-[var(--text-secondary)] ">
-              Step 0{activeStep} / 0{TOTAL_STEPS}
-            </span>
-            <span className="text-[10px] font-bold px-2 py-0.5 bg-[var(--midnight)] dark:bg-[#263b56] text-[var(--ice)] rounded-[6px]">
-              {STEPS[activeStep - 1]?.title || "Onboarding"}
-            </span>
+        <section aria-labelledby="driver-progress-title" className="space-y-3 rounded-xl border border-[var(--border-default)] bg-[var(--surface-raised)] p-4 sm:p-6">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 id="driver-progress-title" className="font-semibold">Driver setup progress</h2>
+            <p className="text-sm text-[var(--text-secondary)]">Step {activeStep} of {TOTAL_STEPS}: {STEPS[activeStep - 1]?.title}</p>
           </div>
-
-          <div className="w-full h-1.5 bg-[var(--background)] rounded-full overflow-hidden border border-[var(--border-default)]">
-            <motion.div
-              animate={{ width: `${progressPercent}%` }}
-              transition={{ duration: 0.3 }}
-              className="h-full bg-[var(--midnight)] dark:bg-[#263b56]"
-            />
+          <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-[var(--surface-subtle)]">
+            <div className="h-full rounded-full bg-[var(--accent-ink)]" style={{ width: `${progressPercent}%` }} />
           </div>
-
-          {/* Step Chips */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 pt-1 no-scrollbar">
-            {STEPS.map((step) => {
-              const completed = activeStep > step.id;
-              const active = activeStep === step.id;
-              const locked = step.id > activeStep;
-
-              return (
-                <button
-                  key={step.id}
-                  disabled={locked}
-                  onClick={() => goToStep(step)}
-                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] text-[11px] font-medium tracking-wide shrink-0 transition-colors ${
-                    completed
-                      ? "bg-[var(--midnight)]/10 dark:bg-[#263b56]/25 text-[var(--accent-ink)] border border-[var(--midnight)]/30 dark:border-[#263b56]/50 font-semibold"
-                      : active
-                      ? "bg-[var(--midnight)] dark:bg-[#263b56] text-[var(--ice)] font-bold "
-                      : "bg-[var(--surface-subtle)] text-[var(--text-secondary)] border border-[var(--border-default)]"
-                  }`}
-                >
-                  <span>{completed ? "✓" : `0${step.id}`}</span>
-                  <span>{step.title}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* DESKTOP STEPPER */}
-        <div className="hidden md:block bg-[var(--surface-raised)] rounded-[14px] p-6 sm:p-8 border border-[var(--border-default)] overflow-x-auto">
-          <div className="relative min-w-[700px]">
-            <div className="absolute top-6 left-0 w-full h-[2px] bg-[#b8c7ca] dark:bg-[#617689]" />
-
-            <motion.div
-              animate={{ width: `${progressPercent}%` }}
-              transition={{ duration: 0.4 }}
-              className="absolute top-6 left-0 h-[2px] bg-[var(--midnight)] dark:bg-[#263b56]"
-            />
-
-            <div className="relative flex justify-between">
+          <details>
+            <summary className="min-h-11 cursor-pointer px-1 py-3 text-sm font-semibold text-[var(--text-primary)]">View setup steps</summary>
+            <ol className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {STEPS.map((step) => {
                 const completed = activeStep > step.id;
-                const active = activeStep === step.id;
-                const locked = step.id > activeStep;
-
+                const current = activeStep === step.id;
+                const canVisit = (step.route && step.id <= activeStep) || (step.id === 6 && current);
+                const state = completed ? "Complete" : current ? "Current step" : "Not started";
                 return (
-                  <div
-                    key={step.id}
-                    onClick={() => goToStep(step)}
-                    className="flex flex-col items-center z-10 cursor-pointer"
-                  >
-                    <div
-                      className={`w-12 h-12 rounded-[10px] flex items-center justify-center border text-xs font-bold transition-all
-                      ${
-                        completed
-                          ? "bg-[var(--midnight)] dark:bg-[#263b56] text-[var(--ice)] border-[var(--midnight)] dark:border-[#263b56] "
-                          : active
-                          ? "border-[var(--midnight)] dark:border-[#263b56] bg-[var(--surface-subtle)] text-[var(--accent-ink)] ring-2 ring-[var(--midnight)]/20 dark:ring-[#263b56]/30 font-bold"
-                          : "border-[var(--border-default)] text-[var(--text-secondary)] bg-[var(--surface-subtle)]"
-                      }`}
-                    >
-                      {completed ? (
-                        <Check size={16} />
-                      ) : locked ? (
-                        <Lock size={14} />
-                      ) : (
-                        `0${step.id}`
-                      )}
-                    </div>
-
-                    <p className={`mt-2.5 text-xs font-medium text-center ${
-                      active ? "text-[var(--accent-ink)] font-bold" : "text-[var(--text-secondary)]"
-                    }`}>
-                      {step.title}
-                    </p>
-                  </div>
+                  <li key={step.id} aria-current={current ? "step" : undefined} className="min-w-0">
+                    {canVisit ? (
+                      <button type="button" onClick={() => goToStep(step)}
+                        className="flex min-h-11 w-full flex-wrap items-center justify-between gap-x-3 rounded-lg border border-[var(--border-interactive)] px-3 py-2 text-left text-sm font-medium text-[var(--text-primary)]">
+                        {step.title}<span className="text-xs text-[var(--text-secondary)]">{state}</span>
+                      </button>
+                    ) : (
+                      <span className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 px-3 py-2 text-sm text-[var(--text-secondary)]">
+                        {step.title}<span className="text-xs">{state}</span>
+                      </span>
+                    )}
+                  </li>
                 );
               })}
-            </div>
-          </div>
-        </div>
+            </ol>
+          </details>
+        </section>
 
+        <p role="status" className={kycStatusMessage ? "text-sm" : "sr-only"}>{startingKyc ? "Updating video verification…" : kycStatusMessage}</p>
+        {kycError && <p role="alert" className="text-sm text-[#992f22] dark:text-[#ffab9c]">{kycError}</p>}
         {renderStatus()}
         <PartnerEarningsChart/>
       </div>
@@ -612,12 +563,15 @@ function PricingModal({ open, onClose, pricing, isLive, onSaved }: any){
   const [preview, setPreview] = useState<string | null>(null);
   const [selectedType, setSelectedType] = useState<string>(pricing?.type || "car");
   const [loading, setLoading] = useState(false);
+  const [saveError, setSaveError] = useState("");
+
 
   const FLEET_CATEGORIES = [
     { id: "car", label: "Jaatri Premier (Sedan / Cab)" },
     { id: "mini", label: "Jaatri Mini (Hatchback)" },
     { id: "priority", label: "Jaatri XL Priority (SUV)" },
     { id: "auto", label: "Jaatri Auto (3-Wheeler)" },
+    { id: "e-rickshaw", label: "Jaatri Toto (E-Rickshaw)" },
     { id: "bike", label: "Jaatri Moto (Motorcycle)" },
     { id: "scooty", label: "Jaatri Scooty (Scooter)" },
     { id: "loading", label: "Jaatri Express Mini (Cargo)" },
@@ -625,6 +579,7 @@ function PricingModal({ open, onClose, pricing, isLive, onSaved }: any){
   ];
 
   const submitPricing = async () => {
+    setSaveError("");
     const formData = new FormData();
     if (image) formData.append("image", image);
     if (selectedType) formData.append("type", selectedType);
@@ -645,52 +600,47 @@ function PricingModal({ open, onClose, pricing, isLive, onSaved }: any){
         onSaved(pricingRes?.data?.pricing, meRes?.data);
       }
     } catch (err: any) {
-      alert(err?.response?.data?.message || "Failed to update vehicle fleet details");
+      setSaveError(err?.response?.data?.message || "Couldn’t save your vehicle details. Try again.");
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
+    if (!open) return;
+    setSaveError("");
+    setImage(null);
     if (pricing) {
       setPreview(pricing.imageUrl || null);
       if (pricing.type) setSelectedType(pricing.type);
     }
   }, [pricing, open]);
 
+  if (!open) return null;
   return (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 px-4"
-        >
-          <motion.div
-            initial={{ scale: 0.98 }}
-            animate={{ scale: 1 }}
-            className="bg-[var(--surface-raised)] w-full max-w-lg rounded-[14px] border border-[var(--border-default)] overflow-hidden p-6 font-sans"
-          >
+    <AccessibleDialog labelledBy="driver-fleet-title" onClose={() => { if (!loading) onClose(); }}
+      className="m-auto max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-lg overflow-y-auto rounded-[14px] border border-[var(--border-default)] bg-[var(--surface-raised)] p-4 font-sans text-[var(--text-primary)] backdrop:bg-black/60 sm:p-6">
             <div className="border-b border-[var(--border-default)] pb-4 mb-4">
               <span className="text-[10px] text-[var(--accent-ink)] font-bold">
                 Vehicle Compliance & Fleet
               </span>
-              <h2 className="text-lg font-bold font-sans text-[var(--text-primary)] tracking-tight mt-0.5">
-                Fleet Category & Exterior Inspection
+              <h2 id="driver-fleet-title" data-dialog-heading tabIndex={-1} className="mt-0.5 text-lg font-semibold tracking-tight">
+                Update your vehicle details
               </h2>
             </div>
 
-            <div className="space-y-4">
+            <form onSubmit={(event) => { event.preventDefault(); if (!loading) void submitPricing(); }} className="space-y-4">
+              <p className="sr-only" role="status">{loading ? "Saving vehicle details…" : ""}</p>
+              {saveError && <p role="alert" className="text-sm text-[#992f22] dark:text-[#ffab9c]">{saveError}</p>}
               {/* Fleet Category Selector */}
               <div>
-                <label className="text-xs font-bold text-[var(--text-primary)] block mb-1.5">
-                  Select Fleet Specification
+                <label htmlFor="driver-fleet-category" className="mb-1.5 block text-sm font-semibold">
+                  Vehicle type
                 </label>
-                <select
+                <select id="driver-fleet-category"
                   value={selectedType}
                   onChange={(e) => setSelectedType(e.target.value)}
-                  className="w-full text-xs font-semibold p-2.5 bg-[var(--surface-raised)] border border-[var(--border-interactive)] rounded-[8px] text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] focus:border-[var(--focus-ring)]"
+                  className="min-h-11 w-full text-sm font-semibold p-2.5 bg-[var(--surface-raised)] border border-[var(--border-interactive)] rounded-[8px] text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] focus:border-[var(--focus-ring)]"
                 >
                   {FLEET_CATEGORIES.map((cat) => (
                     <option key={cat.id} value={cat.id} className="dark:bg-[#192940]">
@@ -704,10 +654,8 @@ function PricingModal({ open, onClose, pricing, isLive, onSaved }: any){
               </div>
 
               <div>
-                <label className="text-xs font-bold text-[var(--text-primary)] block mb-1.5">
-                  Vehicle Exterior Photo
-                </label>
-                <label className="relative h-40 border border-[var(--border-default)] rounded-[8px] bg-[var(--surface-raised)] flex items-center justify-center cursor-pointer hover:border-[var(--midnight)] dark:hover:border-[#263b56] transition-colors overflow-hidden">
+                <p id="driver-fleet-photo-label" className="mb-1.5 text-sm font-semibold">Vehicle exterior photo</p>
+                <label className="has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--focus-ring)] relative h-40 border border-[var(--border-default)] rounded-[8px] bg-[var(--surface-raised)] flex items-center justify-center cursor-pointer hover:border-[var(--midnight)] dark:hover:border-[#263b56] transition-colors overflow-hidden">
                   {!preview ? (
                     <div className="flex flex-col items-center gap-1.5 text-[var(--text-secondary)]">
                       <ImagePlus size={26} className="text-[var(--accent-ink)]" />
@@ -723,7 +671,8 @@ function PricingModal({ open, onClose, pricing, isLive, onSaved }: any){
                   )}
 
                   <input
-                    hidden
+                    className="sr-only"
+                    aria-labelledby="driver-fleet-photo-label"
                     type="file"
                     accept="image/*"
                     onChange={(e) => {
@@ -737,27 +686,25 @@ function PricingModal({ open, onClose, pricing, isLive, onSaved }: any){
                   />
                 </label>
               </div>
-            </div>
 
-            <div className="pt-5 mt-5 border-t border-[var(--border-default)] flex gap-3">
-              <button
+            <div className="mt-5 flex gap-3 border-t border-[var(--border-default)] pt-5">
+              <button type="button"
                 onClick={onClose}
-                className="flex-1 py-2.5 border border-[var(--border-default)] rounded-[8px] text-xs uppercase font-semibold text-[var(--text-primary)] bg-[var(--surface-subtle)] hover:bg-[#e4eeeb] dark:hover:bg-[#2b4160] transition-colors cursor-pointer"
+                disabled={loading}
+                className="min-h-11 flex-1 py-2.5 border border-[var(--border-default)] rounded-[8px] text-xs uppercase font-semibold text-[var(--text-primary)] bg-[var(--surface-subtle)] hover:bg-[#e4eeeb] dark:hover:bg-[#2b4160] transition-colors cursor-pointer"
               >
                 Cancel
               </button>
               <button
-                onClick={submitPricing}
+                type="submit"
                 disabled={loading}
-                className="flex-1 py-2.5 bg-[var(--action-bg)] hover:opacity-90 text-[var(--action-fg)] text-xs font-semibold rounded-[8px] transition-colors flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer "
+                className="min-h-11 flex-1 py-2.5 bg-[var(--action-bg)] hover:opacity-90 text-[var(--action-fg)] text-xs font-semibold rounded-[8px] transition-colors flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer "
               >
-                {loading ? <Loader2 className="animate-spin w-4 h-4" /> : "Save Fleet Details"}
+                {loading ? "Saving…" : "Save vehicle details"}
               </button>
             </div>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+            </form>
+    </AccessibleDialog>
   );
 }
 
@@ -801,7 +748,7 @@ function StatusCard({ icon, title, desc }: any) {
 
 /* ================= ACTION CARD ================= */
 
-function ActionCard({ icon, title, desc, button, onClick }: any) {
+function ActionCard({ icon, title, desc, button, onClick, loading }: any) {
   return (
     <div
       className="
@@ -834,10 +781,11 @@ function ActionCard({ icon, title, desc, button, onClick }: any) {
         </div>
       </div>
 
-      <button
+      <button type="button"
+        disabled={loading}
         onClick={onClick}
         className="
-          w-full sm:w-auto
+          min-h-11 w-full sm:w-auto
           bg-[var(--midnight)] hover:bg-[#0d192b]
           dark:bg-[#263b56] dark:hover:bg-[#354b66]
           text-[var(--ice)]
@@ -865,6 +813,7 @@ function RejectionCard({
   reason,
   actionLabel,
   onAction,
+  loading,
 }: any) {
   return (
     <div
@@ -887,9 +836,11 @@ function RejectionCard({
 
       {onAction && (
         <button
+          type="button"
+          disabled={loading}
           onClick={onAction}
           className="
-            w-full sm:w-auto
+            min-h-11 w-full sm:w-auto
             px-6 
             py-2.5 
             bg-[#992f22] hover:bg-[#782718]
@@ -901,7 +852,7 @@ function RejectionCard({
             cursor-pointer
           "
         >
-          {actionLabel || "Retry"}
+          {loading ? "Requesting…" : actionLabel || "Retry"}
         </button>
       )}
     </div>
@@ -930,6 +881,8 @@ function LiveVendorDashboard({ userData, pricing, setShowPricing, showPricing }:
   const dispatch = useDispatch<AppDispatch>();
   const { t } = useTranslation();
   const [isOnline, setIsOnline] = useState(false);
+  const [availabilityError, setAvailabilityError] = useState("");
+  const [profileError, setProfileError] = useState("");
   // Keep mobile screen awake while driver is online on duty
   const { isLocked: isWakeLockActive } = useWakeLock(isOnline);
   const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(null);
@@ -969,6 +922,7 @@ function LiveVendorDashboard({ userData, pricing, setShowPricing, showPricing }:
     if (!file) return;
     try {
       setUploadingPhoto(true);
+      setProfileError("");
       const formData = new FormData();
       formData.append("profilePicture", file);
       const res = await axios.post("/api/partner/profile-picture", formData);
@@ -979,9 +933,10 @@ function LiveVendorDashboard({ userData, pricing, setShowPricing, showPricing }:
         }
       }
     } catch (err: any) {
-      alert(err?.response?.data?.message || "Failed to upload profile picture.");
+      setProfileError(err?.response?.data?.message || "Couldn’t upload your profile photo. Try again.");
     } finally {
       setUploadingPhoto(false);
+      e.target.value = "";
     }
   };
 
@@ -1353,19 +1308,19 @@ function LiveVendorDashboard({ userData, pricing, setShowPricing, showPricing }:
   const handleToggleOnline = async () => {
     try {
       setLoading(true);
+      setAvailabilityError("");
       const nextOnline = !isOnline;
       const updatePayload: any = { isOnline: nextOnline };
 
       if (nextOnline) {
         if (isDebtBlocked) {
-          alert(`Dispatch blocked: You have ₹${platformDues.toFixed(2)} in unpaid platform dues (threshold is ₹${maxAllowedPlatformDues}). Please settle your dues in the Driver Wallet to go online.`);
-          router.push("/partner/wallet");
+          setAvailabilityError("Settle your outstanding dues in Wallet before going online.");
           setLoading(false);
           return;
         }
 
         if (!navigator.geolocation) {
-          alert("Geolocation is not supported by your browser. Please use a location-enabled browser to receive rides.");
+          setAvailabilityError("Use a browser with location access to go online and receive requests.");
           setLoading(false);
           return;
         }
@@ -1429,7 +1384,7 @@ function LiveVendorDashboard({ userData, pricing, setShowPricing, showPricing }:
         }
 
         if (!currentLat || !currentLng) {
-          alert("Please allow device location access to go online. Location is required so nearby riders can find and match with you.");
+          setAvailabilityError("Allow location access in your browser, then try going online again.");
           setLoading(false);
           return;
         }
@@ -1467,10 +1422,7 @@ function LiveVendorDashboard({ userData, pricing, setShowPricing, showPricing }:
         err?.response?.data?.error ||
         err?.response?.data?.message ||
         "Failed to update status. Please ensure your driver and vehicle documents are verified.";
-      alert(errorMsg);
-      if (err?.response?.data?.errorCode === "EXCESSIVE_PLATFORM_DUES") {
-        router.push("/partner/wallet");
-      }
+      setAvailabilityError(errorMsg);
     } finally {
       setLoading(false);
     }
@@ -1502,8 +1454,9 @@ function LiveVendorDashboard({ userData, pricing, setShowPricing, showPricing }:
                 type="button"
                 onClick={() => photoInputRef.current?.click()}
                 disabled={uploadingPhoto}
-                title="Update mandatory profile photo"
-                className="absolute inset-0 bg-black/65 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 flex flex-col items-center justify-center text-white transition-opacity cursor-pointer text-center p-1 rounded-[12px]"
+                aria-label="Update profile photo"
+                title="Update profile photo"
+                className="absolute inset-0 bg-black/65 opacity-100 sm:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 flex flex-col items-center justify-center text-white transition-opacity cursor-pointer text-center p-1 rounded-[12px]"
               >
                 {uploadingPhoto ? (
                   <Loader2 size={16} className="animate-spin" />
@@ -1559,6 +1512,8 @@ function LiveVendorDashboard({ userData, pricing, setShowPricing, showPricing }:
           </div>
         </div>
 
+        <p role="status" className="sr-only">{uploadingPhoto ? "Uploading profile photo…" : ""}</p>
+        {profileError && <p role="alert" className="text-sm text-[#992f22] dark:text-[#ffab9c]">{profileError}</p>}
         {/* Mandatory Profile Picture Alert Banner */}
         {!profilePicture && (
           <div className="bg-[var(--surface-raised)] text-[var(--text-primary)] border border-[var(--border-default)] rounded-[12px] p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 font-sans ">
@@ -1706,11 +1661,13 @@ function LiveVendorDashboard({ userData, pricing, setShowPricing, showPricing }:
               </p>
             </div>
 
+            <p role="status" className="sr-only">{loading ? "Updating your availability…" : isOnline ? "You’re online and ready for rides." : "You’re offline."}</p>
+            {availabilityError && <p role="alert" className="mt-2 text-sm text-[#992f22] dark:text-[#ffab9c]">{availabilityError}</p>}
             {isDebtBlocked && (
               <div className="mt-2 p-2.5 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/50 rounded-[8px] text-[#992f22] dark:text-[#ffab9c] text-xs font-medium flex items-center justify-between gap-2">
                 <span className="truncate tabular-nums text-[11px]">Dues limit reached (₹{platformDues.toFixed(2)} / ₹{maxAllowedPlatformDues})</span>
-                <Link href="/partner/wallet" className="underline font-bold text-[#992f22] dark:text-[#ffab9c] shrink-0 text-xs uppercase">
-                  Settle
+                <Link href="/partner/wallet" className="underline font-bold text-[#992f22] dark:text-[#ffab9c] shrink-0 inline-flex min-h-11 items-center text-xs">
+                  View dues
                 </Link>
               </div>
             )}
@@ -1766,7 +1723,7 @@ function LiveVendorDashboard({ userData, pricing, setShowPricing, showPricing }:
                 type="button"
                 onClick={() => syncDriverLocation()}
                 disabled={isLocating}
-                className="inline-flex items-center gap-1.5 text-[10px] font-semibold text-[var(--text-primary)] hover:text-[var(--midnight)] dark:hover:text-[var(--accent-mint)] border border-[var(--border-default)] hover:border-[var(--midnight)] dark:hover:border-[#263b56] px-2.5 py-1 rounded-[8px] bg-[var(--surface-raised)] transition cursor-pointer shrink-0 ml-2 "
+                className="inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)] hover:text-[var(--midnight)] dark:hover:text-[var(--accent-mint)] border border-[var(--border-default)] hover:border-[var(--midnight)] dark:hover:border-[#263b56] px-2.5 py-1 rounded-[8px] bg-[var(--surface-raised)] transition cursor-pointer shrink-0 ml-2 "
                 title="Refresh and sync GPS location now"
               >
                 <RefreshCw size={11} className={isLocating ? "animate-spin text-[var(--accent-ink)]" : "text-[var(--accent-ink)]"} />
@@ -1821,10 +1778,11 @@ function LiveVendorDashboard({ userData, pricing, setShowPricing, showPricing }:
               <button
                 type="button"
                 onClick={() => setShowPricing(true)}
-                className="text-[var(--text-primary)] hover:text-[var(--midnight)] dark:hover:text-[var(--accent-mint)] p-2 rounded-[8px] border border-[var(--border-default)] hover:border-[var(--midnight)] dark:hover:border-[#263b56] hover:bg-[#e4eeeb] dark:hover:bg-[#0d192b] transition-all cursor-pointer "
-                title="Edit pricing and vehicle details"
+                className="grid size-11 shrink-0 place-items-center rounded-lg border border-[var(--border-interactive)] text-[var(--text-primary)] hover:bg-[var(--surface-subtle)]"
+                aria-label="Edit vehicle details"
+                title="Edit vehicle details"
               >
-                <Edit3 size={15} />
+                <Edit3 size={16} aria-hidden="true" />
               </button>
             </div>
 
@@ -2097,34 +2055,24 @@ function LiveVendorDashboard({ userData, pricing, setShowPricing, showPricing }:
           isLive={true}
         />
 
-        {/* ── NEW RIDE REQUEST POPUP MODAL ── */}
-        <AnimatePresence>
-          {pendingRequest && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="fixed inset-0 bg-black/85 flex items-center justify-center z-[9999] px-4"
-            >
-              <motion.div
-                initial={{ scale: 0.9, y: 20 }}
-                animate={{ scale: 1, y: 0 }}
-                exit={{ scale: 0.9, y: 20 }}
-                transition={{ type: "spring", damping: 25, stiffness: 350 }}
-                className="bg-[var(--surface-raised)] w-full max-w-md rounded-[14px] border border-[var(--border-default)] overflow-y-auto max-h-[calc(100dvh-2rem)] flex flex-col"
-              >
+        {/* ── New ride offer ── */}
+        {pendingRequest && (
+          <AccessibleDialog labelledBy="driver-dashboard-offer" onClose={() => {
+            if (!requestInFlight.current) setPendingRequest(null);
+          }} className="m-auto max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-md overflow-y-auto rounded-[14px] border border-[var(--border-default)] bg-[var(--surface-raised)] text-[var(--text-primary)] backdrop:bg-black/85">
                 {/* Header */}
                 <div className="bg-[var(--midnight)] dark:bg-[#0d192b] px-4 sm:px-6 py-5 flex flex-wrap gap-2 items-center justify-between text-white border-b border-[#b8c7ca]/20 dark:border-[#536779]">
                   <div className="flex items-center gap-2">
                     <span className="w-2.5 h-2.5 rounded-full bg-amber-400 motion-safe:animate-pulse" />
-                    <h3 className="font-bold text-xs text-[var(--ice)]">{t("driver.incomingRequest", "Incoming Request")}</h3>
+                    <h2 id="driver-dashboard-offer" data-dialog-heading tabIndex={-1} className="font-bold text-xs text-[var(--ice)]">{t("driver.incomingRequest", "Incoming Request")}</h2>
                   </div>
                   <div className="flex items-center gap-1.5 bg-white/10 dark:bg-black/30 px-3 py-1 rounded-[8px] text-xs font-semibold text-[var(--ice)]">
                     <Clock size={12} className={requestCountdown <= 5 ? "text-[#ffab9c] motion-safe:animate-pulse" : "text-amber-400"} />
-                    <span className={requestCountdown <= 5 ? "text-[#ffab9c] font-semibold" : "text-[var(--ice)]"}>{requestCountdown}s left</span>
+                    <span aria-live="off" className={requestCountdown <= 5 ? "text-[#ffab9c] font-semibold" : "text-[var(--ice)]"}>{requestCountdown}s left</span>
                   </div>
                 </div>
 
+                <p className="sr-only" role="status">{requestCountdown <= 5 && requestCountdown > 0 ? "Offer expires soon." : ""}</p>
                 {/* Ride Details */}
                 <div className="p-6 space-y-4">
 
@@ -2223,11 +2171,8 @@ function LiveVendorDashboard({ userData, pricing, setShowPricing, showPricing }:
                   </button>
                 </div>
 
-              </motion.div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
+          </AccessibleDialog>
+        )}
       </div>
     </section>
   );

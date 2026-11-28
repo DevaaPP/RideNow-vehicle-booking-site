@@ -34,7 +34,7 @@ type Props = {
 
 type AuthStep =
   | "phone"          // Primary: Enter mobile number
-  | "phone_otp"      // Enter 6-digit WhatsApp OTP
+  | "phone_otp"      // Enter 6-digit phone OTP
   | "email_login"    // Fallback: Login with password
   | "email_signup"   // Create account with email
   | "email_otp";     // Verify email signup OTP
@@ -55,6 +55,7 @@ export default function AuthModal({ open, onClose }: Props) {
   const [mobileNumber, setMobileNumber] = useState("");
   const [phoneOtp, setPhoneOtp] = useState(["", "", "", "", "", ""]);
   const [selectedChannel, setSelectedChannel] = useState<"whatsapp" | "sms">("whatsapp");
+  const [sentChannel, setSentChannel] = useState<"whatsapp" | "sms">("whatsapp");
   const [sendingPhoneOtp, setSendingPhoneOtp] = useState(false);
   const [verifyingPhoneOtp, setVerifyingPhoneOtp] = useState(false);
   const [resendCountdown, setResendCountdown] = useState(0);
@@ -185,9 +186,8 @@ export default function AuthModal({ open, onClose }: Props) {
       });
 
       if (res.data.success) {
-        if (res.data.devOtp) {
-          setDevOtpHint(res.data.devOtp);
-        }
+        setSentChannel(res.data.channel === "sms" || res.data.channel === "whatsapp" ? res.data.channel : channelChoice);
+        setDevOtpHint(res.data.devOtp || null);
         setStep("phone_otp");
         setResendCountdown(30);
       } else {
@@ -371,6 +371,7 @@ export default function AuthModal({ open, onClose }: Props) {
 
   return (
     <AuthDialog open={open} onClose={onClose} title={t("nav.signIn", "Sign in")} focusKey={step}>
+      <p className="sr-only" role="status">{step === "phone_otp" ? `Verification code sent via ${sentChannel === "sms" ? "SMS" : "WhatsApp"}.` : ""}</p>
       {/* ERROR NOTIFICATION */}
       {errorMessage && (
         <div role="alert" className={`${styles.notice} ${styles.error}`}>
@@ -520,14 +521,14 @@ export default function AuthModal({ open, onClose }: Props) {
                 <ArrowLeft size={14} /> Change Number
               </button>
               <span className={styles.muted}>
-                {selectedChannel === "whatsapp" ? "WhatsApp OTP Sent" : "SMS OTP Sent"}
+                {sentChannel === "whatsapp" ? "WhatsApp OTP Sent" : "SMS OTP Sent"}
               </span>
             </div>
 
             <div>
               <h3 className="text-lg font-bold text-[var(--text-primary)]">{t("auth.enterOtp", "Verify your Number")}</h3>
               <p className="text-xs text-[var(--text-secondary)] font-medium mt-0.5">
-                Enter the 6-digit code sent via {selectedChannel === "whatsapp" ? "WhatsApp" : "SMS"} to{" "}
+                Enter the 6-digit code sent via {sentChannel === "whatsapp" ? "WhatsApp" : "SMS"} to{" "}
                 <strong className="text-[var(--text-primary)]">+91 {mobileNumber}</strong>
               </p>
             </div>

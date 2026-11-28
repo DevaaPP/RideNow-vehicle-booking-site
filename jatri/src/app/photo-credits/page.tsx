@@ -27,19 +27,20 @@ function CreditList({ title, credits }: { title: string; credits: Credit[] }) {
   return <section className="mb-10 last:mb-0">
     <h2 className="mb-4 text-xl font-semibold tracking-tight sm:text-2xl">{title}</h2>
     <ul className="divide-y divide-[var(--border-default)] overflow-hidden rounded-xl border border-[var(--border-default)] bg-[var(--surface-raised)]">
-      {[...bySource.values()].map((credit) => (
-        <li key={credit.source} className="flex flex-wrap items-center justify-between gap-2 p-3.5 sm:p-4">
+      {[...bySource.values()].map((credit) => {
+        const name = credit.title || credit.description || credit.file.split("/").pop()?.replace(/\.webp$/, "") || "Jaatri photo";
+        return <li key={credit.source} className="flex flex-wrap items-center justify-between gap-2 p-3.5 sm:p-4">
           <div className="min-w-0">
-            <p className="break-words text-sm font-semibold">{credit.title || credit.description || credit.file.split("/").pop()?.replace(/\.webp$/, "")}</p>
+            <p className="break-words text-sm font-semibold">{name}</p>
             <p className="text-xs text-[var(--text-secondary)]">
               {credit.author} · {credit.licenseUrl ? <a href={credit.licenseUrl} className="underline underline-offset-2">{credit.license}</a> : credit.license}
             </p>
           </div>
-          <a className="inline-flex min-h-10 items-center gap-1 text-sm font-medium underline-offset-4 hover:underline" href={credit.source}>
+          <a className="inline-flex min-h-11 items-center gap-1 text-sm font-medium underline underline-offset-4" href={credit.source} aria-label={`Original photo: ${name}`}>
             Original photo <ArrowUpRight size={15} aria-hidden />
           </a>
-        </li>
-      ))}
+        </li>;
+      })}
     </ul>
   </section>;
 }

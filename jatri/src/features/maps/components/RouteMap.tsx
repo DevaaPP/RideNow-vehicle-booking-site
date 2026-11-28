@@ -35,6 +35,7 @@ type Props = {
   bottomPadding?: number;
   hideMapControls?: boolean;
   compactRouteSummary?: boolean;
+  showRouteSummary?: boolean;
   selectionMode?: "none" | "pickup" | "drop";
   onSelectionModeChange?: (mode: "none" | "pickup" | "drop") => void;
   onConfirmPinSelection?: (
@@ -59,6 +60,7 @@ export default function RouteMap({
   bottomPadding = 340,
   hideMapControls = false,
   compactRouteSummary = false,
+  showRouteSummary = true,
   selectionMode,
   onSelectionModeChange,
   onConfirmPinSelection,
@@ -1071,38 +1073,16 @@ export default function RouteMap({
       {/* ── TOP RIGHT MAP CONTROLS & ROUTE ETA PILL (WHEN NOT IN PIN MODE) ── */}
       {!activePinMode && !unavailable && (
         <div className={`absolute ${compactRouteSummary ? "top-16" : "top-2"} right-2 md:top-4 md:right-4 z-20 flex flex-col items-end gap-1.5 md:gap-2 pointer-events-none`}>
-          {/* Route ETA & Distance Pill */}
-          <AnimatePresence>
-            {(km !== null || isRouting) && (
-              <motion.div
-                initial={{ opacity: 0, y: -8, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -8 }}
-                className="flex items-center gap-2 rounded-[8px] border border-[var(--border-interactive)] bg-[var(--surface-raised)] px-2.5 py-1.5 text-[var(--text-primary)] md:gap-3 md:px-3.5 md:py-2"
-              >
-                {isRouting ? (
-                  <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 md:w-2.5 md:h-2.5 bg-[var(--accent-ink)] animate-pulse rounded-full" />
-                    <span className="text-[11px] font-semibold md:text-xs">Finding route…</span>
-                  </div>
-                ) : (
-                  <>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[11px] font-semibold tabular-nums md:text-xs">
-                        {durationMin ?? Math.max(3, Math.round(((km || 5) / 25) * 60))} min
-                      </span>
-                      <span className="text-xs font-medium text-[var(--text-secondary)]">({approximateRoute ? "≈ " : ""}{km} km)</span>
-                    </div>
-                    {!compactRouteSummary && (
-                      <span className="rounded-full bg-[var(--surface-subtle)] px-2 py-0.5 text-xs font-medium text-[var(--text-primary)]">
-                        {approximateRoute ? "Approximate route" : "Road route"}
-                      </span>
-                    )}
-                  </>
-                )}
-              </motion.div>
-            )}
-          </AnimatePresence>
+          {showRouteSummary && (km !== null || isRouting) && (
+            <p role="status" className="max-w-full rounded-lg border border-[var(--border-interactive)] bg-[var(--surface-raised)] px-2.5 py-1.5 text-xs font-semibold tabular-nums text-[var(--text-primary)] md:px-3.5 md:py-2">
+              {isRouting ? "Finding route…" : (
+                <>
+                  {durationMin ?? Math.max(3, Math.round(((km || 5) / 25) * 60))} min · {approximateRoute ? "≈ " : ""}{km} km
+                  {!compactRouteSummary && (approximateRoute ? " · Approximate route" : " · Road route")}
+                </>
+              )}
+            </p>
+          )}
 
           {/* Pinpoint Selector Pill (Hidden on mobile when route is already active to prevent map overlaps) */}
           <div className={`pointer-events-auto items-center gap-1 rounded-[8px] border border-[var(--border-interactive)] bg-[var(--surface-raised)] p-1 ${

@@ -203,7 +203,7 @@ export default function DriveWithJaatri() {
           >
             {/* Primary CTA */}
             <Link
-              href="/partner/onboard/vehicle"
+              href="/partner/onboard"
               className="group inline-flex items-center justify-center gap-2 px-6 sm:px-7 py-3 rounded-[8px] bg-[#046A38] hover:bg-[#03532C] dark:bg-[#046A38] dark:hover:bg-[#03532C] text-white font-bold text-sm sm:text-base transition-all duration-200 active:scale-[0.97] shadow-[0_4px_16px_rgba(4,106,56,0.22)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#046A38]"
             >
               <span>{t("partnerSection.ctaPrimary", "Become a Jaatri Partner")}</span>

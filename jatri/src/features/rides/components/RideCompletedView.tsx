@@ -64,7 +64,7 @@ export default function RideCompletedView({ booking }: RideCompletedViewProps) {
         booking={booking}
         perspective="rider"
       />
-      <motion.div
+      <motion.main tabIndex={-1}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ duration: 0.5 }}
@@ -126,11 +126,11 @@ export default function RideCompletedView({ booking }: RideCompletedViewProps) {
           <div className="pt-3 space-y-2">
             <div className="flex items-start gap-2.5">
               <div className="w-2 h-2 rounded-full bg-[#142238] dark:bg-[#365671] mt-1 flex-shrink-0" />
-              <p className="text-xs text-[var(--text-primary)] leading-snug line-clamp-1">{booking.pickupAddress}</p>
+              <p className="text-xs text-[var(--text-primary)] leading-snug break-words"><strong>Pickup:</strong> {booking.pickupAddress}</p>
             </div>
             <div className="flex items-start gap-2.5">
               <div className="w-2 h-2 rounded-sm bg-[#E34222] dark:bg-[#E06A50] mt-1 flex-shrink-0" />
-              <p className="text-xs text-[var(--text-primary)] leading-snug line-clamp-1">{booking.dropAddress}</p>
+              <p className="text-xs text-[var(--text-primary)] leading-snug break-words"><strong>Destination:</strong> {booking.dropAddress}</p>
             </div>
           </div>
         </div>
@@ -139,12 +139,15 @@ export default function RideCompletedView({ booking }: RideCompletedViewProps) {
         <div className="bg-[var(--surface-raised)] border border-[var(--border-default)] rounded-[16px] p-5 mb-5 shadow-sm">
           <p className="text-[var(--text-primary)] text-xs font-bold mb-3">Rate your Driver</p>
 
-          <div className="flex justify-center gap-2 mb-3">
+          <div role="group" aria-label="Rate your driver" className="mb-3 flex flex-wrap justify-center gap-1.5">
             {[1, 2, 3, 4, 5].map((star) => (
               <button
                 key={star}
                 type="button"
-                onClick={() => !submitted && setSelectedRating(star)}
+                aria-label={`${star} ${star === 1 ? "star" : "stars"}`}
+                aria-pressed={selectedRating === star}
+                disabled={submitted || submittingRating}
+                onClick={() => setSelectedRating(star)}
                 className={`w-11 h-11 rounded-[8px] text-lg font-bold transition-all active:scale-90 cursor-pointer ${
                   selectedRating >= star
                     ? "bg-amber-400 text-[#142238] shadow-md shadow-amber-400/20"
@@ -164,7 +167,8 @@ export default function RideCompletedView({ booking }: RideCompletedViewProps) {
                 exit={{ opacity: 0 }}
                 className="space-y-2 mt-3"
               >
-                <input
+                <label htmlFor="ride-rating-feedback" className="block text-left text-sm font-medium">Feedback (optional)</label>
+                <input id="ride-rating-feedback"
                   type="text"
                   placeholder="Leave brief feedback (optional)..."
                   value={ratingFeedback}
@@ -173,7 +177,7 @@ export default function RideCompletedView({ booking }: RideCompletedViewProps) {
                   className="w-full bg-[var(--surface-raised)] border border-[var(--border-default)] rounded-[8px] px-3 py-2 text-xs text-[var(--text-primary)] placeholder-[#929D93] focus:outline-none focus:border-[#142238] dark:focus:border-[#365671]"
                 />
                 {ratingError && (
-                  <p className="text-[#E34222] dark:text-[#E06A50] text-[11px] font-medium">{ratingError}</p>
+                  <p role="alert" className="text-[#a03226] dark:text-[#ff9d89] text-sm font-medium">{ratingError}</p>
                 )}
                 <button
                   type="button"
@@ -200,7 +204,7 @@ export default function RideCompletedView({ booking }: RideCompletedViewProps) {
                 className="flex items-center justify-center gap-2 py-2"
               >
                 <CheckCircle2 size={16} className="text-emerald-700 dark:text-emerald-400" />
-                <p className="text-emerald-700 dark:text-emerald-400 text-xs font-semibold">Thank you for rating your driver!</p>
+                <p role="status" className="text-emerald-700 dark:text-emerald-400 text-xs font-semibold">Thank you for rating your driver!</p>
               </motion.div>
             )}
           </AnimatePresence>
@@ -209,7 +213,7 @@ export default function RideCompletedView({ booking }: RideCompletedViewProps) {
         {/* Book Another Ride */}
         <button
           type="button"
-          onClick={() => router.push("/")}
+          onClick={() => router.push("/book")}
           className="w-full bg-[#142238] hover:bg-[#101c2f] dark:bg-[#365671] dark:hover:bg-[#406780] text-white font-bold py-3.5 rounded-[8px] text-xs transition-colors cursor-pointer"
         >
           Book Another Ride
@@ -219,7 +223,7 @@ export default function RideCompletedView({ booking }: RideCompletedViewProps) {
           <TripIssueReport bookingId={booking._id} triggerClassName="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-[8px] border border-[var(--border-interactive)] px-3 text-sm font-semibold text-[var(--text-secondary)]" />
         </div>
       </div>
-    </motion.div>
+    </motion.main>
     </>
   );
 }

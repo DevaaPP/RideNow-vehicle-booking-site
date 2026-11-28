@@ -12,7 +12,7 @@ import {
   User,
   Wallet,
 } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import AccessibleDialog from "@/shared/components/AccessibleDialog";
 
 interface FareCollectionModalProps {
   isOpen: boolean;
@@ -65,15 +65,8 @@ export default function FareCollectionModal({
   const driverName = booking.driver?.name || "Driver Partner";
 
   return (
-    <AnimatePresence>
-      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/75 backdrop-blur-xs p-3.5 sm:p-4 overflow-y-auto">
-        <motion.div
-          initial={{ opacity: 0, scale: 0.94, y: 16 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.94, y: 16 }}
-          transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-          className="w-full max-w-md bg-[#f3f8f6] dark:bg-[#1a2d45] border border-[#b3c8ca] dark:border-[#4e697f] rounded-[16px] shadow-2xl overflow-hidden my-auto select-none"
-        >
+    <AccessibleDialog labelledBy="fare-collection-title" onClose={onClose}
+      className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-1.5rem)] max-w-md overflow-y-auto rounded-[16px] border border-[var(--border-interactive)] bg-[var(--surface-raised)] p-0 text-[var(--text-primary)] shadow-2xl backdrop:bg-black/75">
           {/* Top Header Strip */}
           <div className="bg-[#142238] dark:bg-[#101c2f] px-5 py-3.5 flex items-center justify-between text-white">
             <div className="flex items-center gap-2">
@@ -82,7 +75,7 @@ export default function FareCollectionModal({
                   isCash && cashAmountDue > 0 ? "bg-amber-400" : "bg-emerald-400"
                 }`}
               />
-              <h2 className="text-xs sm:text-sm font-bold uppercase tracking-wider font-sans">
+              <h2 id="fare-collection-title" data-dialog-heading tabIndex={-1} className="text-xs sm:text-sm font-bold uppercase tracking-wider font-sans">
                 {perspective === "vendor"
                   ? "Drop-off Completed • Payment Summary"
                   : "Trip Completed • Payment Summary"}
@@ -90,7 +83,7 @@ export default function FareCollectionModal({
             </div>
             <button
               onClick={onClose}
-              className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition cursor-pointer"
+              className="size-11 shrink-0 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition cursor-pointer"
               aria-label="Close"
             >
               <X size={15} />
@@ -215,8 +208,6 @@ export default function FareCollectionModal({
               <ArrowRight size={15} />
             </button>
           </div>
-        </motion.div>
-      </div>
-    </AnimatePresence>
+    </AccessibleDialog>
   );
 }

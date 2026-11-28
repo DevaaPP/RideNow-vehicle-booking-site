@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { PartnerSetupFrame, PartnerSetupTitle } from "@/features/partner/components/PartnerWorkspace";
 
@@ -18,17 +18,6 @@ import axios from "axios";
 import { useSession } from "next-auth/react";
 
 /* ================= CONFIG ================= */
-
-type VehicleId =
-  | "scooty"
-  | "bike"
-  | "auto"
-  | "e-rickshaw"
-  | "mini"
-  | "car"
-  | "priority"
-  | "loading"
-  | "truck";
 
 const VEHICLES = [
   { id: "scooty", label: "Scooty", icon: Bike, desc: "2-Wheeler Lightweight Commute" },
@@ -100,7 +89,8 @@ export default function PartnerVehiclePage() {
       return;
     }
 
-    if (!VEHICLE_REGEX.test(vehicleNumber)) {
+    const normalizedNumber = vehicleNumber.replace(/[\s-]+/g, "").toUpperCase();
+    if (!VEHICLE_REGEX.test(normalizedNumber)) {
       setError("Invalid registration number format (e.g. MH12AB1234 or DL01XY5678).");
       return;
     }
@@ -116,7 +106,7 @@ export default function PartnerVehiclePage() {
     try {
       await axios.post("/api/partner/vehicle", {
         type: vehicleType,
-        number: vehicleNumber,
+        number: normalizedNumber,
         vehicleModel,
       });
 
@@ -148,8 +138,9 @@ export default function PartnerVehiclePage() {
               </div>
 
               <button
+                type="button"
                 onClick={() => setEditMode(true)}
-                className="text-xs tabular-nums font-bold text-[var(--accent-ink)] underline flex items-center gap-1 hover:text-[#0d192b] dark:hover:text-[#263b56] cursor-pointer"
+                className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-semibold text-[var(--accent-ink)] underline"
               >
                 <Pencil size={12} />
                 Edit
@@ -158,17 +149,12 @@ export default function PartnerVehiclePage() {
           )}
       </header>
 
-        {/* ================= FORM ================= */}
-        <div
-          className={`space-y-6 ${
-            completed && !editMode ? "opacity-50 pointer-events-none" : ""
-          }`}
-        >
+        <form onSubmit={(event) => { event.preventDefault(); if (!loading) void submitVehicle(); }}>
+          <div role="status" className="sr-only">{loading ? "Saving vehicle…" : ""}</div>
+        <fieldset disabled={completed && !editMode || loading} className="min-w-0 space-y-6">
           {/* VEHICLE TYPE */}
-          <div>
-            <label className="text-[11px] tabular-nums font-semibold text-[var(--text-secondary)] block mb-2.5">
-              Vehicle Classification
-            </label>
+          <fieldset className="min-w-0">
+            <legend className="mb-2.5 text-sm font-semibold text-[var(--text-primary)]">Vehicle type</legend>
 
             <div className="grid grid-cols-1 gap-2 min-[375px]:grid-cols-2 sm:grid-cols-3">
               {VEHICLES.map((v) => {
@@ -176,18 +162,18 @@ export default function PartnerVehiclePage() {
                 const active = vehicleType === v.id;
 
                 return (
-                  <button
-                    type="button"
+                  <label
                     key={v.id}
-                    onClick={() => setVehicleType(v.id)}
-                    aria-pressed={active}
-                    className={`min-h-11 min-w-0 rounded-[10px] border p-3.5 flex flex-col items-start gap-2 transition-colors text-left cursor-pointer
+                    className={`min-h-11 min-w-0 rounded-[10px] border p-3.5 flex flex-col items-start gap-2 transition-colors text-left cursor-pointer has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--focus-ring)]
                       ${
                         active
                           ? "bg-[var(--midnight)] dark:bg-[#263b56] text-white border-[var(--midnight)] dark:border-[#263b56] "
                           : "border-[var(--border-default)] hover:border-[var(--midnight)]/40 dark:hover:border-[#263b56]/50 bg-[var(--surface-raised)] text-[var(--text-primary)]"
                       }`}
                   >
+                    <input type="radio" name="driver-vehicle-type" value={v.id} checked={active}
+                      aria-label={v.label} aria-describedby={`driver-vehicle-type-${v.id}`}
+                      onChange={() => setVehicleType(v.id)} className="sr-only" />
                     <div
                       className={`w-7 h-7 rounded-[6px] flex items-center justify-center shrink-0
                         ${
@@ -196,14 +182,14 @@ export default function PartnerVehiclePage() {
                             : "bg-[var(--surface-subtle)] text-[var(--accent-ink)]"
                         }`}
                     >
-                      <Icon size={15} />
+                      <Icon size={15} aria-hidden="true" />
                     </div>
 
                     <div>
                       <p className="text-xs sm:text-sm font-bold leading-tight">
                         {v.label}
                       </p>
-                      <p
+                      <p id={`driver-vehicle-type-${v.id}`}
                         className={`text-[10px] leading-tight mt-0.5 tabular-nums ${
                           active ? "text-[var(--ice)]" : "text-[var(--text-secondary)]"
                         }`}
@@ -211,11 +197,11 @@ export default function PartnerVehiclePage() {
                         {v.desc}
                       </p>
                     </div>
-                  </button>
+                  </label>
                 );
               })}
             </div>
-          </div>
+          </fieldset>
 
           {/* VEHICLE NUMBER */}
           <div>
@@ -224,6 +210,7 @@ export default function PartnerVehiclePage() {
             </label>
             <input
               id="driver-vehicle-registration"
+              aria-describedby="driver-vehicle-registration-help"
               value={vehicleNumber}
               onChange={(e) =>
                 setVehicleNumber(e.target.value.toUpperCase())
@@ -231,7 +218,7 @@ export default function PartnerVehiclePage() {
               placeholder="e.g. AS01AB1234"
               className="w-full border border-[var(--border-interactive)] rounded-[8px] p-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] focus:border-[var(--focus-ring)] transition-colors bg-[var(--surface-raised)] text-[var(--text-primary)] uppercase tabular-nums tracking-wider"
             />
-            <p className="text-[10px] tabular-nums text-[var(--text-secondary)] mt-1">
+            <p id="driver-vehicle-registration-help" className="mt-1 text-xs text-[var(--text-secondary)]">
               Must match the vehicle RC document uploaded in Step 2.
             </p>
           </div>
@@ -249,7 +236,7 @@ export default function PartnerVehiclePage() {
               className="w-full border border-[var(--border-interactive)] rounded-[8px] p-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] focus:border-[var(--focus-ring)] transition-colors bg-[var(--surface-raised)] text-[var(--text-primary)]"
             />
           </div>
-        </div>
+        </fieldset>
 
         {/* ERROR */}
         {error && (
@@ -262,12 +249,13 @@ export default function PartnerVehiclePage() {
         <motion.button
           whileTap={{ scale: 0.99 }}
           disabled={loading}
-          onClick={submitVehicle}
+          type="submit"
           className="mt-8 w-full min-h-12 rounded-[8px] px-3 py-2 bg-[var(--action-bg)] hover:opacity-90 text-[var(--action-fg)] font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer "
         >
-          <span role={loading ? "status" : undefined}>{loading ? "Saving vehicle…" : completed && !editMode ? "Continue to documents" : "Save and continue to documents"}</span>
+          <span>{loading ? "Saving vehicle…" : completed && !editMode ? "Continue to documents" : "Save and continue to documents"}</span>
           <ArrowRight size={16} />
         </motion.button>
+        </form>
     </PartnerSetupFrame>
   );
 }

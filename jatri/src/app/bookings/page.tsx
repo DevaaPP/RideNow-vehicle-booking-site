@@ -240,20 +240,18 @@ export default function MyBookingsPage() {
                       </span>
                     </div>
 
-                    <dl className="relative my-4 space-y-3">
-                      <div className="flex items-start gap-2.5">
-                        <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full border-2 border-[var(--brand-primary)] dark:border-[#91f2ce]" aria-hidden="true" />
-                        <div className="min-w-0">
-                          <dt className="text-xs text-[var(--text-secondary)]">Pickup</dt>
-                          <dd className="break-words text-sm font-medium">{booking.pickupAddress}</dd>
-                        </div>
+                    <dl className="my-4 space-y-3">
+                      <div className="relative pl-5">
+                        <dt className="text-xs text-[var(--text-secondary)]">
+                          <span className="absolute left-0 top-1.5 size-2.5 rounded-full border-2 border-[var(--brand-primary)] dark:border-[#91f2ce]" aria-hidden="true" /> Pickup
+                        </dt>
+                        <dd className="break-words text-sm font-medium">{booking.pickupAddress}</dd>
                       </div>
-                      <div className="flex items-start gap-2.5">
-                        <MapPin size={13} aria-hidden="true" className="mt-1.5 shrink-0 text-[var(--text-secondary)]" />
-                        <div className="min-w-0">
-                          <dt className="text-xs text-[var(--text-secondary)]">Destination</dt>
-                          <dd className="break-words text-sm font-medium">{booking.dropAddress}</dd>
-                        </div>
+                      <div className="relative pl-5">
+                        <dt className="text-xs text-[var(--text-secondary)]">
+                          <MapPin size={13} aria-hidden="true" className="absolute left-0 top-1 text-[var(--text-secondary)]" /> Destination
+                        </dt>
+                        <dd className="break-words text-sm font-medium">{booking.dropAddress}</dd>
                       </div>
                     </dl>
 

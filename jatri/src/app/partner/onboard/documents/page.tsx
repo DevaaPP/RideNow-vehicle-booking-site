@@ -10,13 +10,10 @@ import {
   Pencil,
   ShieldCheck,
   AlertCircle,
-  Car,
-  UserCheck,
   Camera,
-  Image as ImageIcon,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useId, useState, useRef } from "react";
 import axios from "axios";
 
 /* ================= TYPES ================= */
@@ -28,6 +25,8 @@ type DocKey = "profilePicture" | "aadhaar" | "license" | "rc" | "insurance" | "p
 export default function PartnerDocumentsPage() {
   const router = useRouter();
   const profilePicInputRef = useRef<HTMLInputElement>(null);
+  const photoObjectUrl = useRef<string | null>(null);
+  useEffect(() => () => { if (photoObjectUrl.current) URL.revokeObjectURL(photoObjectUrl.current); }, []);
 
   const [docs, setDocs] = useState<Record<DocKey, File | null>>({
     profilePicture: null,
@@ -56,46 +55,6 @@ export default function PartnerDocumentsPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  /* DigiLocker Instant KYC State */
-  const [digiLockerLoading, setDigiLockerLoading] = useState(false);
-  const [digiLockerSuccess, setDigiLockerSuccess] = useState(false);
-  const [aadhaarLast4Input, setAadhaarLast4Input] = useState("");
-
-  const handleDigiLockerVerify = async () => {
-    try {
-      setDigiLockerLoading(true);
-      setError(null);
-      const res = await axios.post("/api/partner/documents/digilocker", {
-        dlNumber: metadata.licenseNumber || undefined,
-        aadhaarLast4: aadhaarLast4Input || "8821",
-      });
-      if (res.data?.success) {
-        setDigiLockerSuccess(true);
-        setExistingSummary((prev: any) => ({
-          ...prev,
-          isDigiLockerVerified: true,
-          digiLockerDlRef: res.data.documents?.digiLockerDlRef,
-          digiLockerAadhaarRef: res.data.documents?.digiLockerAadhaarRef,
-          licenseNumber: res.data.documents?.licenseNumber,
-          licenseStatus: "verified",
-          panStatus: "verified",
-        }));
-        if (res.data.documents?.licenseNumber) {
-          setMetadata((prev) => ({
-            ...prev,
-            licenseNumber: res.data.documents.licenseNumber,
-          }));
-        }
-      } else {
-        setError(res.data?.message || "DigiLocker verification failed.");
-      }
-    } catch (err: any) {
-      setError(err.response?.data?.message || "DigiLocker gateway connection error.");
-    } finally {
-      setDigiLockerLoading(false);
-    }
-  };
-
   /* ================= FETCH EXISTING DOCS ================= */
 
   useEffect(() => {
@@ -117,28 +76,38 @@ export default function PartnerDocumentsPage() {
             profilePictureUrl: profPic,
           });
 
-          if (docsData.licenseNumber) {
-            setMetadata((prev) => ({
-              ...prev,
-              licenseNumber: docsData.licenseNumber || "",
-              rcNumber: docsData.rcNumber || "",
-              insurancePolicyNumber: docsData.insurancePolicyNumber || "",
-              insuranceExpiry: docsData.insuranceExpiry
-                ? new Date(docsData.insuranceExpiry).toISOString().split("T")[0]
-                : "",
-            }));
-          }
+          setMetadata((prev) => ({
+            ...prev,
+            licenseNumber: docsData.licenseNumber || prev.licenseNumber,
+            rcNumber: docsData.rcNumber || prev.rcNumber,
+            insurancePolicyNumber: docsData.insurancePolicyNumber || prev.insurancePolicyNumber,
+            insuranceExpiry: docsData.insuranceExpiry
+              ? new Date(docsData.insuranceExpiry).toISOString().split("T")[0]
+              : prev.insuranceExpiry,
+          }));
         }
       })
       .catch(() => {});
+    // Reuse the RC number from step 1 when there is no saved document value.
+    axios.get("/api/partner/vehicle").then(({ data }) => {
+      if (data?.vehicle?.number) setMetadata((prev) => ({ ...prev, rcNumber: prev.rcNumber || data.vehicle.number }));
+    }).catch(() => {});
   }, []);
 
   const handleFileChange = (key: DocKey, file: File | null) => {
     if (!file) return;
-    setDocs((prev) => ({ ...prev, [key]: file }));
     if (key === "profilePicture") {
-      setProfilePreview(URL.createObjectURL(file));
+      if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) {
+        setError("Choose a JPG, PNG or WebP profile photo no larger than 5 MB.");
+        if (profilePicInputRef.current) profilePicInputRef.current.value = "";
+        return;
+      }
+      if (photoObjectUrl.current) URL.revokeObjectURL(photoObjectUrl.current);
+      photoObjectUrl.current = URL.createObjectURL(file);
+      setProfilePreview(photoObjectUrl.current);
     }
+    setError(null);
+    setDocs((prev) => ({ ...prev, [key]: file }));
   };
 
   /* ================= SUBMIT ================= */
@@ -157,11 +126,14 @@ export default function PartnerDocumentsPage() {
     }
 
     // Required files: DL, RC, Insurance
-    if (!docs.license || !docs.rc || !docs.insurance) {
-      if (!existingSummary?.licenseUrl || !existingSummary?.rcUrl || !existingSummary?.insuranceUrl) {
-        setError("Please upload Driving License, Vehicle RC, and Vehicle Commercial Insurance.");
-        return;
-      }
+    const missingDocuments = [
+      !docs.license && !existingSummary?.licenseUrl && "driving licence",
+      !docs.rc && !existingSummary?.rcUrl && "vehicle registration certificate",
+      !docs.insurance && !existingSummary?.insuranceUrl && "commercial insurance",
+    ].filter(Boolean);
+    if (missingDocuments.length) {
+      setError(`Add the missing documents: ${missingDocuments.join(", ")}.`);
+      return;
     }
 
     setLoading(true);
@@ -213,8 +185,9 @@ export default function PartnerDocumentsPage() {
               </div>
 
               <button
+                type="button"
                 onClick={() => setEditMode(true)}
-                className="text-xs tabular-nums font-bold text-[var(--accent-ink)] underline flex items-center gap-1 hover:text-[#0d192b] dark:hover:text-[#263b56] cursor-pointer"
+                className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-semibold text-[var(--accent-ink)] underline"
               >
                 <Pencil size={12} />
                 Update Documents
@@ -223,8 +196,10 @@ export default function PartnerDocumentsPage() {
           )}
       </header>
 
-        {/* ================= SECTION 0: MANDATORY PROFILE PICTURE ================= */}
-        <div className={`mb-6 p-4 border border-[var(--border-default)] rounded-[12px] bg-[var(--surface-raised)]  ${completed && !editMode ? "opacity-60 pointer-events-none" : ""}`}>
+        <form onSubmit={(event) => { event.preventDefault(); if (!loading) void submitDocuments(); }}>
+          <div role="status" className="sr-only">{loading ? "Saving documents…" : ""}</div>
+        <fieldset disabled={completed && !editMode || loading} aria-label="Driver and vehicle documents" className="min-w-0">
+        <div className="mb-6 rounded-[12px] border border-[var(--border-default)] bg-[var(--surface-raised)] p-4">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
               <div className="w-5 h-5 bg-[var(--midnight)] dark:bg-[#263b56] text-white rounded-[4px] flex items-center justify-center tabular-nums text-[10px] font-bold">
@@ -267,7 +242,7 @@ export default function PartnerDocumentsPage() {
                 ref={profilePicInputRef}
                 hidden aria-label="Upload profile photograph"
                 type="file"
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp"
                 capture="user"
                 className="hidden"
                 onChange={(e) => handleFileChange("profilePicture", e.target.files?.[0] || null)}
@@ -279,7 +254,7 @@ export default function PartnerDocumentsPage() {
                 className="w-full min-h-11 rounded-[8px] bg-[var(--action-bg)] hover:opacity-90 text-[var(--action-fg)] text-xs tabular-nums font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer "
               >
                 <Camera size={14} />
-                <span>{profilePreview ? "Change Profile Photo" : "Take / Upload Profile Photo"}</span>
+                <span>{profilePreview ? "Change profile photo" : "Add profile photo"}</span>
               </button>
 
               <p className="text-[10px] tabular-nums text-[var(--text-secondary)]">
@@ -289,72 +264,15 @@ export default function PartnerDocumentsPage() {
               {profilePreview && (
                 <div className="flex items-center gap-1.5 text-[11px] text-[var(--accent-ink)] font-semibold">
                   <CheckCircle size={13} className="text-[var(--accent-ink)]" />
-                  <span>Photo selected and staged for encryption</span>
+                  <span>Profile photo ready to save</span>
                 </div>
               )}
             </div>
           </div>
         </div>
 
-        {/* ================= DIGILOCKER INSTANT VERIFICATION CARD ================= */}
-        <div className="mb-6 p-4 rounded-[12px] bg-[var(--surface-raised)] border border-[var(--border-default)] space-y-3 ">
-          <div className="flex items-start sm:items-center justify-between gap-2">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-[var(--text-primary)] uppercase tracking-tight">
-                  DigiLocker National Identity Gateway
-                </span>
-                <span className="text-[9px] tabular-nums font-bold bg-[var(--surface-subtle)] text-[var(--accent-ink)] px-1.5 py-0.5 rounded-[4px]">
-                  Fast Track
-                </span>
-              </div>
-              <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">
-                Instant digital authentication for Aadhaar &amp; Driving Licence credentials.
-              </p>
-            </div>
-
-            {(existingSummary?.isDigiLockerVerified || digiLockerSuccess) && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-[var(--surface-subtle)] text-[var(--accent-ink)] text-[10px] tabular-nums font-bold rounded-[4px] shrink-0">
-                <CheckCircle size={11} />
-                Verified
-              </span>
-            )}
-          </div>
-
-          {existingSummary?.isDigiLockerVerified || digiLockerSuccess ? (
-            <div className="p-3 bg-[var(--surface-raised)] border border-[var(--border-default)] rounded-[8px] text-xs text-[var(--text-primary)] flex items-center justify-between">
-              <div>
-                <p className="font-bold text-xs text-[var(--text-primary)]">Govt DigiLocker Verified</p>
-                <p className="text-[10px] text-[var(--text-secondary)] tabular-nums mt-0.5">
-                  Ref: {existingSummary?.digiLockerDlRef || "DL-VERIFIED"} • {existingSummary?.digiLockerAadhaarRef || "AADHAAR-MKYC"}
-                </p>
-              </div>
-              <span className="text-[10px] tabular-nums text-[var(--accent-ink)] font-bold uppercase">Verified</span>
-            </div>
-          ) : (
-            <div className="pt-1 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-              <input
-                type="text"
-                placeholder="Aadhaar Last 4 digits (e.g. 8821)"
-                maxLength={4}
-                value={aadhaarLast4Input}
-                onChange={(e) => setAadhaarLast4Input(e.target.value.replace(/\D/g, ""))}
-                className="min-h-11 px-3 text-sm rounded-[8px] border border-[var(--border-interactive)] bg-[var(--surface-raised)] text-[var(--text-primary)] tabular-nums placeholder:text-[#475a65] dark:placeholder:text-[#c9d8df] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] focus:border-[var(--focus-ring)] sm:w-56"
-              />
-              <button
-                type="button"
-                disabled={digiLockerLoading}
-                onClick={handleDigiLockerVerify}
-                className="min-h-11 px-4 rounded-[8px] bg-[var(--action-bg)] hover:opacity-90 disabled:opacity-50 text-[var(--action-fg)] font-bold text-xs tabular-nums flex items-center justify-center gap-1.5 transition-colors cursor-pointer "
-              >
-                {digiLockerLoading ? "Verifying with Gateway..." : "Verify via DigiLocker"}
-              </button>
-            </div>
-          )}
-        </div>
-
         {/* ================= SECTION 1: DRIVER IDENTITY ================= */}
-        <div className={`space-y-4 ${completed && !editMode ? "opacity-60 pointer-events-none" : ""}`}>
+        <div className="space-y-4">
           <div className="flex items-center gap-2 pb-2 border-b border-[var(--border-default)]">
             <div className="w-5 h-5 bg-[var(--midnight)] dark:bg-[#263b56] text-white rounded-[4px] flex items-center justify-center tabular-nums text-[10px] font-bold">
               02
@@ -491,11 +409,13 @@ export default function PartnerDocumentsPage() {
           </label>
         </div>
 
+        </fieldset>
+
         {/* DPDP 2025 INFO */}
         <div className="mt-6 flex items-start gap-2.5 text-xs text-[var(--text-secondary)] bg-[var(--surface-raised)] p-3.5 rounded-[8px] border border-[var(--border-default)] ">
           <ShieldCheck size={16} className="mt-0.5 shrink-0 text-[var(--accent-ink)]" />
           <p className="leading-relaxed">
-            <strong className="text-[var(--text-primary)] font-bold">DPDP Rules 2025 Compliance:</strong> All driver photographs and statutory credentials are encrypted (AES-256) and strictly maintained for safety dispatch verification.
+            Jaatri uses your photo and documents to review your driver application.
           </p>
         </div>
 
@@ -511,12 +431,13 @@ export default function PartnerDocumentsPage() {
         <motion.button
           whileTap={{ scale: 0.99 }}
           disabled={loading}
-          onClick={submitDocuments}
+          type="submit"
           className="mt-8 w-full min-h-12 rounded-[8px] px-3 py-2 bg-[var(--action-bg)] hover:opacity-90 text-[var(--action-fg)] font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer "
         >
-          <span role={loading ? "status" : undefined}>{loading ? "Saving documents…" : completed && !editMode ? "Continue to bank details" : "Save documents and continue"}</span>
+          <span>{loading ? "Saving documents…" : completed && !editMode ? "Continue to bank details" : "Save documents and continue"}</span>
           <ArrowRight size={16} />
         </motion.button>
+        </form>
     </PartnerSetupFrame>
   );
 }
@@ -536,18 +457,19 @@ function DocUploadMinimal({
   existing?: string;
   onChange: (f: File | null) => void;
 }) {
+  const id = useId();
   return (
-    <label className="flex items-center justify-between p-3.5 rounded-[10px] border border-[var(--border-default)] cursor-pointer hover:border-[var(--midnight)]/50 dark:hover:border-[#263b56]/60 transition-colors bg-[var(--surface-raised)] ">
+    <label className="relative flex min-h-11 items-center justify-between p-3.5 rounded-[10px] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--focus-ring)] border border-[var(--border-default)] cursor-pointer hover:border-[var(--midnight)]/50 dark:hover:border-[#263b56]/60 transition-colors bg-[var(--surface-raised)] ">
       <div className="min-w-0 pr-2">
-        <p className="text-xs sm:text-sm font-bold truncate text-[var(--text-primary)]">
+        <p id={`${id}-label`} className="break-words text-xs font-bold text-[var(--text-primary)] sm:text-sm">
           {label}
         </p>
-        <p className="text-[11px] text-[var(--text-secondary)] truncate tabular-nums mt-0.5">
+        <p id={`${id}-detail`} aria-live="polite" className="mt-0.5 break-words text-xs text-[var(--text-secondary)]">
           {file ? file.name : existing ? "Document on file" : desc}
         </p>
       </div>
 
-      <div className="flex items-center gap-2 shrink-0">
+      <div aria-hidden="true" className="flex items-center gap-2 shrink-0">
         {file ? (
           <span className="text-[10px] text-[var(--accent-ink)] tabular-nums font-bold bg-[var(--surface-subtle)] px-2 py-0.5 rounded-[4px] border border-[var(--midnight)]/10 dark:border-[#263b56]/30">
             Selected
@@ -570,7 +492,9 @@ function DocUploadMinimal({
       <input
         type="file"
         accept="image/*,.pdf"
-        hidden
+        aria-labelledby={`${id}-label`}
+        aria-describedby={`${id}-detail`}
+        className="sr-only"
         onChange={(e) => onChange(e.target.files?.[0] || null)}
       />
     </label>

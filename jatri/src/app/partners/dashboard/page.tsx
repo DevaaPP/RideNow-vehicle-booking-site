@@ -61,6 +61,7 @@ export default async function PartnersDashboardPage() {
     <div className="w-full min-h-screen bg-[var(--background)] transition-colors">
       <Nav user={initialUserData} />
       <GeoUpdater userId={session?.user?.id} />
+      <main>
       <VendorDashboard
         vendorStep={vendorStep}
         vendorStatus={vendorStatus}
@@ -68,6 +69,7 @@ export default async function PartnersDashboardPage() {
         initialPricing={initialPricing}
         initialUserData={initialUserData}
       />
+      </main>
       <Footer />
     </div>
   );

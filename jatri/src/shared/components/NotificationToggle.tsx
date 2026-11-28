@@ -88,8 +88,10 @@ export default function NotificationToggle({
         type="button"
         onClick={handleClick}
         disabled={loading}
-        aria-label="Notifications"
-        className={`relative w-10 h-10 rounded-md bg-[var(--surface-raised)] border border-[var(--border-default)] text-[var(--text-primary)] flex items-center justify-center active:scale-95 transition hover:bg-white dark:hover:bg-[#263d54] cursor-pointer ${className}`}
+        aria-label="Trip notifications"
+        aria-pressed={isSubscribed}
+        aria-busy={loading}
+        className={`relative w-11 h-11 rounded-md bg-[var(--surface-raised)] border border-[var(--border-default)] text-[var(--text-primary)] flex items-center justify-center active:scale-95 transition hover:bg-white dark:hover:bg-[#263d54] cursor-pointer ${className}`}
         title={
           isSubscribed
             ? "Notifications Enabled (Tap to manage)"
@@ -118,7 +120,10 @@ export default function NotificationToggle({
       type="button"
       onClick={handleClick}
       disabled={loading}
-      className={`relative p-2 rounded-[8px] transition-all flex items-center justify-center active:scale-95 ${
+      aria-label="Trip notifications"
+      aria-pressed={isSubscribed}
+      aria-busy={loading}
+      className={`relative min-h-11 min-w-11 p-2 rounded-[8px] transition-all flex items-center justify-center active:scale-95 ${
         isSubscribed
           ? "text-amber-600 dark:text-amber-400 bg-amber-500/10 hover:bg-amber-500/20"
           : "text-[#142238]/70 hover:text-[#142238] hover:bg-black/5 dark:text-[#b3cbd1] dark:hover:text-[#F3F1E8] dark:hover:bg-white/5"

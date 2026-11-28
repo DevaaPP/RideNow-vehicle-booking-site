@@ -2,7 +2,7 @@
 
 
 
-import { PartnerPageTitle, partnerAction, partnerSecondaryAction } from "@/features/partner/components/PartnerWorkspace";
+import { PartnerPageTitle, PartnerWorkspaceNav, partnerAction, partnerSecondaryAction } from "@/features/partner/components/PartnerWorkspace";
 import { useEffect, useState, useCallback } from "react";
 import {
   Wallet,
@@ -19,14 +19,14 @@ import {
   Percent,
 } from "lucide-react";
 import Link from "next/link";
-import Nav from "@/shared/components/Nav";
 import Footer from "@/shared/components/Footer";
 import { loadRazorpayScript } from "@/lib/loadRazorpay";
 import { usePartnerDialogFocus } from "@/features/partner/components/usePartnerDialogFocus";
 
 export default function PartnerWalletPage() {
   const [loading, setLoading] = useState(true);
-  const [availableEarnings, setAvailableEarnings] = useState(0);
+  const [loadError, setLoadError] = useState(false);
+  const [hasLoadedWallet, setHasLoadedWallet] = useState(false);
   const [withdrawableBalance, setWithdrawableBalance] = useState(0);
   const [pendingEarnings, setPendingEarnings] = useState(0);
   const [platformDues, setPlatformDues] = useState(0);
@@ -62,13 +62,14 @@ export default function PartnerWalletPage() {
   const fetchDriverWallet = useCallback(async () => {
     try {
       setLoading(true);
+      setLoadError(false);
       const res = await fetch("/api/partner/wallet", {
         cache: "no-store",
         headers: { "Cache-Control": "no-cache", Pragma: "no-cache" },
       });
       const data = await res.json();
-      if (data.success) {
-        setAvailableEarnings(data.availableEarnings || 0);
+      if (res.ok && data.success) {
+        setHasLoadedWallet(true);
         setWithdrawableBalance(data.withdrawableBalance ?? data.availableEarnings ?? 0);
         setPendingEarnings(data.pendingEarnings || 0);
         setPlatformDues(data.platformDues || data.wallet?.platformDues || 0);
@@ -84,9 +85,9 @@ export default function PartnerWalletPage() {
         );
         setBankDetails(data.bankDetails);
         setTransactions(data.transactions || []);
-      }
-    } catch (err) {
-      console.error("Failed to load driver wallet:", err);
+      } else setLoadError(true);
+    } catch {
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
@@ -105,12 +106,12 @@ export default function PartnerWalletPage() {
       return;
     }
 
-    const maxWithdrawable = withdrawableBalance > 0 ? withdrawableBalance : availableEarnings;
+    const maxWithdrawable = withdrawableBalance;
     if (amountNum > maxWithdrawable) {
       setWithdrawError(
         platformDues > 0
           ? `Requested amount exceeds withdrawable balance. You have ₹${platformDues} in platform dues. Max withdrawable: ₹${maxWithdrawable.toLocaleString("en-IN")}`
-          : `Requested amount exceeds available balance (₹${availableEarnings.toLocaleString("en-IN")})`
+          : `Requested amount exceeds available balance (₹${withdrawableBalance.toLocaleString("en-IN")})`
       );
       return;
     }
@@ -131,7 +132,6 @@ export default function PartnerWalletPage() {
         setShowWithdrawModal(false);
         setWithdrawAmount("");
         fetchDriverWallet();
-        setTimeout(() => setWithdrawSuccess(null), 5000);
       } else {
         setWithdrawError(data.error || "Failed to process withdrawal");
       }
@@ -241,38 +241,29 @@ export default function PartnerWalletPage() {
   return (
     <div className="min-h-screen bg-[var(--background)] text-[var(--text-primary)] flex flex-col justify-between">
       <div>
-        <Nav />
+        <PartnerWorkspaceNav current="wallet" />
 
-        <main className="max-w-6xl mx-auto px-3.5 sm:px-6 lg:px-8 pt-20 sm:pt-28 pb-12 sm:pb-16">
+        <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-9">
           <PartnerPageTitle
             label="Driver workspace"
             title="Wallet & earnings"
             description="Track ride earnings, platform dues and payouts to your bank."
-            actions={
-              <>
-                <button type="button" onClick={fetchDriverWallet} className={partnerSecondaryAction}>Refresh</button>
-                <button
-                  type="button"
-                  onClick={() => setShowWithdrawModal(true)}
-                  disabled={availableEarnings < 100 || !bankDetails}
-                  className={partnerAction}
-                >
-                  Withdraw <ArrowUpRight size={16} aria-hidden="true" />
-                </button>
-              </>
-            }
+            actions={<button type="button" onClick={fetchDriverWallet} disabled={loading} className={partnerSecondaryAction}>{loading ? "Refreshing…" : "Refresh"}</button>}
           />
 
           {/* SUCCESS NOTIFICATION */}
+          {loading && <p role="status" className="sr-only">Loading wallet…</p>}
+          {loadError && <p role="alert" className="mb-4 rounded-lg border border-[var(--border-default)] p-4 text-sm">Couldn’t refresh your wallet. Select Refresh to try again.{hasLoadedWallet ? " The figures below are from your last refresh." : ""}</p>}
+          {hasLoadedWallet && <>
           {withdrawSuccess && (
             <div className="mb-6 p-4 rounded-[12px] bg-[var(--midnight)] dark:bg-[#0d192b] text-white flex items-center justify-between border border-[var(--midnight)] dark:border-[#536779]">
               <div className="flex items-center gap-2.5">
                 <CheckCircle2 size={18} className="text-emerald-400" />
-                <span className="text-sm font-bold">{withdrawSuccess}</span>
+                <span role="status" className="text-sm font-bold">{withdrawSuccess}</span>
               </div>
               <button
                 onClick={() => setWithdrawSuccess(null)}
-                className="text-xs font-semibold px-2 py-1 bg-white/20 dark:bg-black/30 rounded-[6px] hover:bg-white/30 cursor-pointer"
+                className="min-h-11 text-xs font-semibold px-2 py-1 bg-white/20 dark:bg-black/30 rounded-[6px] hover:bg-white/30 cursor-pointer"
               >
                 Dismiss
               </button>
@@ -293,21 +284,19 @@ export default function PartnerWalletPage() {
                   </div>
                 </div>
                 <div className="text-4xl font-semibold tabular-nums text-[var(--accent-ink)] tabular-nums tracking-tight">
-                  ₹{availableEarnings.toLocaleString("en-IN")}
+                  ₹{withdrawableBalance.toLocaleString("en-IN")}
                 </div>
                 <p className="text-xs text-[var(--text-secondary)] mt-1">
                   Earnings ready to transfer to your bank.
                 </p>
               </div>
 
-              <div className="pt-5 mt-5 border-t border-[var(--border-default)] flex items-center justify-between">
-                <span className="text-xs text-[var(--text-secondary)]">Min. payout: ₹100</span>
-                <button
-                  onClick={() => setShowWithdrawModal(true)}
-                  disabled={availableEarnings < 100 || !bankDetails}
-                  className="text-xs font-bold text-[var(--accent-ink)] hover:text-[#0d192b] dark:hover:text-[#263b56] flex items-center gap-1 disabled:opacity-40 cursor-pointer"
-                >
-                  Withdraw now <ChevronRight size={14} />
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-default)] pt-4">
+                <span className="text-xs text-[var(--text-secondary)]">{bankDetails ? "Minimum payout: ₹100" : "Add bank details before withdrawing."}</span>
+                <button type="button" onClick={() => setShowWithdrawModal(true)}
+                  disabled={loading || loadError || withdrawableBalance < 100 || !bankDetails}
+                  className={partnerAction}>
+                  Withdraw <ArrowUpRight size={16} aria-hidden="true" />
                 </button>
               </div>
             </div>
@@ -672,6 +661,7 @@ export default function PartnerWalletPage() {
               </div>
             )}
           </div>
+          </>}
         </main>
       </div>
 
@@ -680,11 +670,11 @@ export default function PartnerWalletPage() {
       {/* WITHDRAWAL MODAL */}
       {showWithdrawModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 ">
-          <div ref={withdrawDialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="driver-withdraw-title" className="relative max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-[14px] border border-[var(--border-default)] bg-[var(--surface-raised)] p-4 sm:p-6">
+          <div ref={withdrawDialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="driver-withdraw-title" aria-describedby="driver-withdraw-description" className="relative max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-[14px] border border-[var(--border-default)] bg-[var(--surface-raised)] p-4 sm:p-6">
             <h3 id="driver-withdraw-title" className="text-lg font-semibold text-[var(--text-primary)]">
               Withdraw Available Earnings
             </h3>
-            <p className="text-xs text-[var(--text-secondary)] mt-1">
+            <p id="driver-withdraw-description" className="mt-1 text-sm text-[var(--text-secondary)]">
               Funds will be disbursed directly to your registered bank account.
             </p>
 
@@ -711,48 +701,52 @@ export default function PartnerWalletPage() {
             )}
 
             <form onSubmit={handleWithdraw} className="mt-4 space-y-4">
+              <div role="status" className="sr-only">{processingWithdraw ? "Submitting your payout request…" : ""}</div>
               <div>
-                <label className="block text-xs font-bold text-[var(--text-primary)] mb-1">
-                  Withdrawal Amount (₹)
+                <label htmlFor="driver-withdraw-amount" className="mb-1 block text-sm font-semibold">
+                  Withdrawal amount (₹)
                 </label>
                 <div className="relative">
                   <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-[var(--text-secondary)]">
                     ₹
                   </span>
                   <input
+                    id="driver-withdraw-amount"
+                    aria-describedby="driver-withdraw-amount-hint"
                     type="number"
                     min={100}
-                    max={availableEarnings}
+                    max={withdrawableBalance}
                     step={1}
                     required
                     placeholder="Enter amount (min ₹100)"
                     value={withdrawAmount}
                     onChange={(e) => setWithdrawAmount(e.target.value)}
-                    className="w-full pl-8 pr-4 py-2.5 rounded-[8px] border border-[var(--border-interactive)] font-bold text-[var(--text-primary)] text-sm focus:border-[var(--focus-ring)] outline-none bg-[var(--surface-raised)] tabular-nums"
+                    className="w-full pl-8 pr-4 py-2.5 rounded-[8px] border border-[var(--border-interactive)] font-bold text-[var(--text-primary)] text-sm focus:border-[var(--focus-ring)] outline-none bg-[var(--surface-raised)] tabular-nums min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
                   />
                 </div>
+                <p id="driver-withdraw-amount-hint" className="mt-1 text-xs text-[var(--text-secondary)]">Enter ₹100 to ₹{withdrawableBalance}.</p>
               </div>
 
               {/* Quick amount chips */}
-              <div className="flex gap-2">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {[500, 1000, 2000].map((amt) => (
                   <button
                     key={amt}
                     type="button"
                     onClick={() => setWithdrawAmount(String(amt))}
-                    disabled={availableEarnings < amt}
-                    className="flex-1 py-1.5 rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-raised)] text-xs font-bold text-[var(--text-primary)] hover:bg-[var(--ice)] dark:hover:bg-[#243751] disabled:opacity-40 cursor-pointer "
+                    disabled={withdrawableBalance < amt}
+                    className="min-h-11 px-2 py-1.5 rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-raised)] text-xs font-bold text-[var(--text-primary)] hover:bg-[var(--ice)] dark:hover:bg-[#243751] disabled:opacity-40 cursor-pointer "
                   >
                     ₹{amt}
                   </button>
                 ))}
                 <button
                   type="button"
-                  onClick={() => setWithdrawAmount(String(availableEarnings))}
-                  disabled={availableEarnings < 100}
-                  className="flex-1 py-1.5 rounded-[6px] bg-[var(--surface-subtle)] text-xs font-bold text-[var(--accent-ink)] hover:bg-[var(--midnight)] dark:hover:bg-[#263b56] hover:text-white transition disabled:opacity-40 cursor-pointer"
+                  onClick={() => setWithdrawAmount(String(withdrawableBalance))}
+                  disabled={withdrawableBalance < 100}
+                  className="min-h-11 px-2 py-1.5 rounded-[6px] bg-[var(--surface-subtle)] text-xs font-bold text-[var(--accent-ink)] hover:bg-[var(--midnight)] dark:hover:bg-[#263b56] hover:text-white transition disabled:opacity-40 cursor-pointer"
                 >
-                  Max (₹{availableEarnings})
+                  Max (₹{withdrawableBalance})
                 </button>
               </div>
 

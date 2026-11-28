@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, type ReactNode } from "react";
 
-export default function AccessibleDialog({ labelledBy, onClose, children, className }: {
-  labelledBy: string; onClose: () => void; children: ReactNode; className?: string;
+export default function AccessibleDialog({ id, labelledBy, onClose, children, className }: {
+  id?: string; labelledBy: string; onClose: () => void; children: ReactNode; className?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -21,7 +21,7 @@ export default function AccessibleDialog({ labelledBy, onClose, children, classN
     };
   }, []);
   return (
-    <dialog ref={ref} aria-labelledby={labelledBy} className={className}
+    <dialog id={id} ref={ref} aria-labelledby={labelledBy} className={className}
       onCancel={(event) => { event.preventDefault(); onClose(); }}>
       {children}
     </dialog>

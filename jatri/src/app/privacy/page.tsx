@@ -1,4 +1,5 @@
 import PolicyPage from "@/shared/components/public/PolicyPage";
+import styles from "@/shared/components/public/public-page.module.css";
 import {
   Building,
   UserCheck,
@@ -25,7 +26,7 @@ export default function PrivacyPolicyPage() {
         {/* 1. Who We Are */}
         <section>
           <h2 className="font-serif text-xl sm:text-2xl text-[var(--text-primary)] mb-3 flex items-center gap-2">
-            <Building size={20} className="text-[var(--page-accent)]" /> 1. Who We Are (Data Fiduciary)
+            <Building aria-hidden="true" size={20} className="text-[var(--page-accent)]" /> 1. Who We Are (Data Fiduciary)
           </h2>
           <p className="text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed">
             Jaatri Mobility Technologies Private Limited (&ldquo;Jaatri&rdquo;, &ldquo;we&rdquo;, &ldquo;us&rdquo;, or &ldquo;our&rdquo;) operates an on-demand mobility platform connecting passengers (&ldquo;Customers&rdquo;) with verified independent vehicle operators and fleet owners (&ldquo;Drivers&rdquo; or &ldquo;Driver Partners&rdquo;). Under the <strong>Digital Personal Data Protection Act, 2023 (DPDP Act)</strong>, Jaatri acts as a <em>Data Fiduciary</em> determining the purposes and means of processing personal data.
@@ -35,7 +36,7 @@ export default function PrivacyPolicyPage() {
         {/* 2. Customer vs Driver Data */}
         <section className="space-y-6">
           <h2 className="font-serif text-xl sm:text-2xl text-[var(--text-primary)] flex items-center gap-2">
-            <UserCheck size={20} className="text-[var(--page-accent)]" /> 2. Information We Collect
+            <UserCheck aria-hidden="true" size={20} className="text-[var(--page-accent)]" /> 2. Information We Collect
           </h2>
 
           <div className="grid md:grid-cols-2 gap-4">
@@ -65,38 +66,38 @@ export default function PrivacyPolicyPage() {
         {/* 3. Purpose-Specific Processing */}
         <section>
           <h2 className="font-serif text-xl sm:text-2xl text-[var(--text-primary)] mb-3 flex items-center gap-2">
-            <FileText size={20} className="text-[var(--page-accent)]" /> 3. Purpose-Specific Processing
+            <FileText aria-hidden="true" size={20} className="text-[var(--page-accent)]" /> 3. Purpose-Specific Processing
           </h2>
           <p className="mb-4 text-sm text-[var(--text-secondary)]">
             We adhere strictly to purpose specification and data minimization:
           </p>
-          <div className="overflow-x-auto">
+          <div className={styles.docsTable} tabIndex={0} role="region" aria-label="Why Jaatri processes different kinds of data">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
                 <tr className="border-b border-[var(--border-default)] text-[var(--text-primary)] uppercase font-bold tracking-wider">
-                  <th className="py-2.5 pr-4">Data Element</th>
-                  <th className="py-2.5 pr-4">Specific Purpose</th>
-                  <th className="py-2.5">Legal Basis</th>
+                  <th scope="col" className="py-2.5 pr-4">Data Element</th>
+                  <th scope="col" className="py-2.5 pr-4">Specific Purpose</th>
+                  <th scope="col" className="py-2.5">Legal Basis</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#DED7CA]/60 dark:divide-[#24483D] text-xs">
                 <tr>
-                  <td className="py-2.5 pr-4 font-bold text-[var(--text-primary)]">Live GPS Location</td>
+                  <th scope="row" className="py-2.5 pr-4 font-bold text-[var(--text-primary)]">Live GPS Location</th>
                   <td className="py-2.5 pr-4 text-[var(--text-secondary)]">Driver dispatch within 10km, route navigation, real-time safety tracking</td>
                   <td className="py-2.5 text-[var(--page-accent)] font-semibold">Performance of Contract / Safety</td>
                 </tr>
                 <tr>
-                  <td className="py-2.5 pr-4 font-bold text-[var(--text-primary)]">Mobile Number</td>
+                  <th scope="row" className="py-2.5 pr-4 font-bold text-[var(--text-primary)]">Mobile Number</th>
                   <td className="py-2.5 pr-4 text-[var(--text-secondary)]">Authentication OTP, driver-passenger calling, pickup/drop safety OTPs</td>
                   <td className="py-2.5 text-[var(--page-accent)] font-semibold">Consent & Legitimate Use</td>
                 </tr>
                 <tr>
-                  <td className="py-2.5 pr-4 font-bold text-[var(--text-primary)]">Driver KYC & Vehicle Docs</td>
+                  <th scope="row" className="py-2.5 pr-4 font-bold text-[var(--text-primary)]">Driver KYC & Vehicle Docs</th>
                   <td className="py-2.5 pr-4 text-[var(--text-secondary)]">Compliance with Motor Vehicle Aggregator Guidelines 2025</td>
                   <td className="py-2.5 text-[var(--page-accent)] font-semibold">Statutory Legal Obligation</td>
                 </tr>
                 <tr>
-                  <td className="py-2.5 pr-4 font-bold text-[var(--text-primary)]">Fare & Wallet Ledger</td>
+                  <th scope="row" className="py-2.5 pr-4 font-bold text-[var(--text-primary)]">Fare & Wallet Ledger</th>
                   <td className="py-2.5 pr-4 text-[var(--text-secondary)]">1-tap checkout, 90% partner earnings payout, 10% commission accounting</td>
                   <td className="py-2.5 text-[var(--page-accent)] font-semibold">Contractual Performance / Tax Laws</td>
                 </tr>
@@ -108,7 +109,7 @@ export default function PrivacyPolicyPage() {
         {/* 4. Location Privacy & Retention Schedule */}
         <section>
           <h2 className="font-serif text-xl sm:text-2xl text-[var(--text-primary)] mb-3 flex items-center gap-2">
-            <Clock size={20} className="text-[var(--page-accent)]" /> 4. Data Retention & Location Privacy Schedule
+            <Clock aria-hidden="true" size={20} className="text-[var(--page-accent)]" /> 4. Data Retention & Location Privacy Schedule
           </h2>
           <p className="mb-4 text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed">
             Under the MoRTH Motor Vehicle Aggregator Guidelines 2025 and Indian tax statutes, certain journey records must be retained for passenger safety investigations and statutory audits:
@@ -136,7 +137,7 @@ export default function PrivacyPolicyPage() {
         {/* 5. User Rights Under DPDP Act 2023 */}
         <section className="space-y-3">
           <h2 className="font-serif text-xl sm:text-2xl text-[var(--text-primary)] flex items-center gap-2">
-            <Eye size={20} className="text-[var(--page-accent)]" /> 5. Data Principal Rights
+            <Eye aria-hidden="true" size={20} className="text-[var(--page-accent)]" /> 5. Data Principal Rights
           </h2>
           <p className="text-sm sm:text-base text-[var(--text-secondary)]">As a Data Principal in India, you are entitled to:</p>
           <ul className="list-disc list-inside space-y-1.5 text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed">
@@ -150,7 +151,7 @@ export default function PrivacyPolicyPage() {
         {/* 6. Grievance Officer */}
         <section className="text-[var(--page-accent)] dark:text-[var(--text-primary)] ">
           <h2 className="font-serif text-xl sm:text-2xl font-bold mb-2 flex items-center gap-2 text-[var(--page-accent)] dark:text-[var(--text-primary)]">
-            <HelpCircle size={20} className="text-[var(--policy-danger)]" /> 6. Grievance Officer & Statutory Disclosures
+            <HelpCircle aria-hidden="true" size={20} className="text-[var(--policy-danger)]" /> 6. Grievance Officer & Statutory Disclosures
           </h2>
           <p className="text-xs mb-4 text-[var(--page-accent)]/85 dark:text-[var(--text-secondary)] leading-relaxed">
             In compliance with the Digital Personal Data Protection Act, 2023, Consumer Protection (E-Commerce) Rules, 2020, and the Motor Vehicle Aggregator Guidelines 2025:

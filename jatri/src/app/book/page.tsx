@@ -1481,8 +1481,9 @@ export default function BookPage() {
             whileTap={{ scale: 0.95 }}
             onClick={locateCurrentLocation}
             disabled={locating}
+            type="button" aria-label="Use current location"
             title="Use current location"
-            className="w-7 h-7 rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-raised)] hover:bg-[var(--surface-subtle)] transition flex items-center justify-center flex-shrink-0 text-[var(--text-primary)]"
+            className="size-9 rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-raised)] hover:bg-[var(--surface-subtle)] transition flex items-center justify-center flex-shrink-0 text-[var(--text-primary)]"
           >
             <LocateFixed size={13} className={`text-[var(--text-primary)] ${locating ? "animate-spin" : ""}`} />
           </motion.button>
@@ -1492,10 +1493,11 @@ export default function BookPage() {
               setActiveSearchField(null);
               setMapSelectionMode("pickup");
             }}
+            type="button" aria-label="Choose pickup on map"
             title="Choose pickup on map"
-            className="w-7 h-7 rounded-[6px] border border-[var(--border-interactive)] bg-[var(--brand-primary)] text-[var(--on-primary)] hover:bg-[var(--surface-subtle)] dark:hover:bg-[var(--brand-strong)] transition flex items-center justify-center flex-shrink-0"
+            className="size-9 rounded-[6px] border border-[var(--border-interactive)] bg-[var(--brand-primary)] text-[var(--on-primary)] hover:bg-[var(--brand-strong)] transition flex items-center justify-center flex-shrink-0"
           >
-            <MapPin size={13} className="text-white" />
+            <MapPin size={13} aria-hidden="true" />
           </motion.button>
         </div>
 
@@ -1738,8 +1740,9 @@ export default function BookPage() {
               setActiveSearchField(null);
               setMapSelectionMode("drop");
             }}
+            type="button" aria-label="Choose destination on map"
             title="Choose destination on map"
-            className="w-7 h-7 rounded-[6px] border border-[var(--accent-vermilion)] bg-[var(--surface-raised)] hover:bg-[var(--surface-subtle)] transition flex items-center justify-center flex-shrink-0"
+            className="size-9 rounded-[6px] border border-[var(--accent-vermilion)] bg-[var(--surface-raised)] hover:bg-[var(--surface-subtle)] transition flex items-center justify-center flex-shrink-0"
           >
             <MapPin size={13} className="text-[var(--accent-vermilion)] dark:text-[var(--accent-vermilion)]" />
           </motion.button>

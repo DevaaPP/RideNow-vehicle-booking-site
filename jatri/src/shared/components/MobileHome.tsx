@@ -26,14 +26,9 @@ const services = [
 ];
 const fleet = [
   { id: "scooty", key: "scooty", title: "Scooty" },
-  { id: "bike", key: "bike", title: "Moto" },
   { id: "auto", key: "auto", title: "Auto" },
-  { id: "e-rickshaw", key: "eRickshaw", title: "Toto" },
   { id: "mini", key: "mini", title: "Mini" },
   { id: "car", key: "car", title: "Premier" },
-  { id: "priority", key: "priority", title: "XL Priority" },
-  { id: "loading", key: "loading", title: "Express Mini" },
-  { id: "truck", key: "truck", title: "Freight" },
 ];
 
 const subscribe = () => () => {};
@@ -64,7 +59,8 @@ export default function MobileHome() {
   const greeting = useSyncExternalStore(subscribe, getGreeting, getServerGreeting);
 
   function goToSavedPlace(kind: "home" | "work") {
-    const address = readSavedPlaceShortcut(kind, localStorage);
+    let address: string | null = null;
+    try { address = readSavedPlaceShortcut(kind, window.localStorage); } catch {}
     router.push(address ? bookingFor(address) : "/settings#saved-places");
   }
 
@@ -87,7 +83,7 @@ export default function MobileHome() {
               <button type="button" onClick={() => goToSavedPlace("home")}><House size={16} aria-hidden /><LocalizedText id="landing.home" fallback="Home" /></button>
               <button type="button" onClick={() => goToSavedPlace("work")}><BriefcaseBusiness size={16} aria-hidden /><LocalizedText id="landing.work" fallback="Work" /></button>
               <Link href={bookingFor("Lokpriya Gopinath Bordoloi International Airport, Guwahati", 26.1061, 91.5859)}><Plane size={16} aria-hidden /><LocalizedText id="landing.airport" fallback="Airport" /></Link>
-              <Link href="/settings"><Plus size={17} aria-hidden /><LocalizedText id="landing.addPlace" fallback="Add" /></Link>
+              <Link href="/settings#saved-places"><Plus size={17} aria-hidden /> <LocalizedText id="landing.addPlace" fallback="Add" /></Link>
             </div>
           </div>
         </div>
@@ -111,13 +107,13 @@ export default function MobileHome() {
       <section className={styles.section} aria-labelledby="mobile-destinations-title">
         <div className={styles.sectionTitle}>
           <h2 id="mobile-destinations-title"><LocalizedText id="landing.mobileDestinations" fallback="Popular destinations" /></h2>
-          <Link href="/explore"><LocalizedText id="landing.mobileSeeAll" fallback="See all" /> <ArrowRight size={15} aria-hidden /></Link>
+          <Link href="/explore"><LocalizedText id="landing.explore" fallback="Explore destinations" /> <ArrowRight size={15} aria-hidden /></Link>
         </div>
-        <div className={styles.track}>
+        <div className={styles.previewGrid}>
           {destinations.map((destination) => (
             <Link key={destination.id} href={bookingFor(destination.name, destination.lat, destination.lng)} className={styles.destination}>
               <div className={styles.destinationImage}>
-                <Image src={`/mobile-home/dest_${destination.id}.webp?v=photo-1`} alt="" fill sizes="152px" className={styles.cover} />
+                <Image src={`/mobile-home/dest_${destination.id}.webp?v=photo-1`} alt="" fill sizes="(max-width: 515px) 45vw, 245px" className={styles.cover} />
               </div>
               <div className={styles.destinationLabel}>
                 <span><MapPin size={14} aria-hidden /><strong><LocalizedText id={`landing.${destination.id}`} fallback={destination.name} /></strong></span>
@@ -131,12 +127,12 @@ export default function MobileHome() {
       <section className={styles.section} aria-labelledby="mobile-fleet-title">
         <div className={styles.sectionTitle}>
           <h2 id="mobile-fleet-title"><LocalizedText id="landing.mobileFleet" fallback="Meet the fleet" /></h2>
-          <Link href="/fleet"><LocalizedText id="landing.mobileSeeAll" fallback="See all" /> <ArrowRight size={15} aria-hidden /></Link>
+          <Link href="/fleet"><LocalizedText id="landing.seeFleet" fallback="See the fleet" /> <ArrowRight size={15} aria-hidden /></Link>
         </div>
-        <div className={styles.track}>
+        <div className={styles.previewGrid}>
           {fleet.map(({ id, key, title }) => (
             <Link key={id} className={styles.vehicle} href={`/book?vehicle=${id}&fresh=true`}>
-              <div className={styles.vehicleImage}><Image src={`/vehicle-art/${id}.webp`} alt="" fill sizes="133px" className={styles.vehicleArt} /></div>
+              <div className={styles.vehicleImage}><Image src={`/vehicle-art/${id}.webp`} alt="" fill sizes="(max-width: 515px) 45vw, 245px" className={styles.vehicleArt} /></div>
               <span><LocalizedText id={`fleet.${key}`} fallback={title} /><ArrowUpRight size={13} aria-hidden /></span>
             </Link>
           ))}
@@ -145,7 +141,7 @@ export default function MobileHome() {
       </section>
       <div className={styles.partner}>
         <div><strong><LocalizedText id="landing.driverTitle" fallback="Drive on roads you know." /></strong><p><LocalizedText id="landing.driverLabel" fallback="For drivers" /></p></div>
-        <Link href="/partner/onboard/vehicle" lang={textLanguage("landing.drive")} aria-label={t("landing.drive", "Drive with Jaatri")}><ArrowUpRight size={22} aria-hidden /></Link>
+        <Link href="/partner/onboard" lang={textLanguage("landing.drive")}><LocalizedText id="landing.drive" fallback="Drive with Jaatri" /> <ArrowUpRight size={17} aria-hidden /></Link>
       </div>
     </div>
   );

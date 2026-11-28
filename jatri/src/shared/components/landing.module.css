@@ -284,3 +284,6 @@
 :global(.dark) .heroArt figcaption .nightLocation { display: inline-flex; }
 
 .primaryButton:disabled { cursor: wait; opacity: .75; }
+
+.fieldStatus:empty, .bookingStatus:empty { margin: 0; padding: 0; line-height: 0; }
+.fieldStatus:empty { border: 0; box-shadow: none; pointer-events: none; }

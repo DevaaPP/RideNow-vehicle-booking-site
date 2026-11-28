@@ -11,6 +11,32 @@ const query = new URLSearchParams(routeData);
 const quote = { breakdown: { totalFare: 250, baseFare: 100, distanceFare: 130, distanceKm: 3, pricePerKm: 13, platformFee: 10, taxes: 10, timeMinutes: 8, surgeAmount: 0, taxRate: 0.05 }, durationMinutes: 8 };
 const browser = await chromium.launch({ executablePath: process.env.AUDIT_CHROMIUM, args: ["--no-sandbox", "--no-proxy-server", "--disable-gpu"] });
 try {
+  const guest = await browser.newContext({ viewport: { width: 1280, height: 820 }, reducedMotion: "reduce", serviceWorkers: "block" });
+  await guest.addInitScript(() => localStorage.setItem("ridenow_cookie_consent_v1", "{}"));
+  await guest.routeWebSocket(/.*/, ws => ws.close());
+  await guest.route("**/*", route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== origin) return route.abort();
+    if (url.pathname === "/api/auth/phone/send-otp") {
+      assert.equal(route.request().postDataJSON().channel, "whatsapp");
+      return route.fulfill({ json: { success: true, channel: "sms" } });
+    }
+    if (url.pathname === "/api/auth/session") return route.fulfill({ json: {} });
+    if (url.pathname.startsWith("/api/")) return route.fulfill({ status: 401, json: {} });
+    return route.continue();
+  });
+  const signIn = await guest.newPage();
+  await signIn.goto(origin + "/");
+  await signIn.getByRole("button", { name: /^sign in$/i }).click();
+  const auth = signIn.getByRole("dialog", { name: /^sign in$/i });
+  await auth.getByLabel("Mobile number", { exact: true }).fill("9999911111");
+  await auth.getByRole("button", { name: "WhatsApp", exact: true }).click();
+  await auth.getByText("SMS OTP Sent", { exact: true }).waitFor();
+  await auth.getByText(/6-digit code sent via SMS/).waitFor();
+  assert.equal(await auth.getByText("WhatsApp OTP Sent", { exact: true }).count(), 0);
+  console.log("Sign-in: choosing WhatsApp and receiving an SMS fallback directs the rider to SMS.");
+  await guest.close();
+
   for (const [width, theme, initiallyVerified] of [[390, "dark", false], [1280, "light", true]]) {
     let user = { id: "rider", _id: "rider", role: "user", name: "Test Rider", isMobileVerified: initiallyVerified, mobileNumber: initiallyVerified ? "9999911111" : "" };
     const context = await browser.newContext({ viewport: { width, height: 820 }, colorScheme: theme, reducedMotion: "reduce", serviceWorkers: "block" });
@@ -32,6 +58,10 @@ try {
       if (url.pathname === "/api/auth/phone/send-otp") {
         sends++;
         assert.equal(route.request().postDataJSON().mobileNumber, "9999911111");
+        if (sends === 1) {
+          return route.fulfill({ status: 503, json: { error: "We couldn’t send a verification code. Check your number and try again." } });
+        }
+        json = { success: true, channel: "sms" };
       }
       if (url.pathname === "/api/auth/phone/link") {
         assert.equal(route.request().postDataJSON().otp, "123456");
@@ -99,6 +129,11 @@ try {
       assert.equal(creates, 0);
       await verification.getByLabel("Mobile Number", { exact: true }).fill("+91 99999 11111");
       await verification.getByRole("button", { name: "Send Code" }).click();
+      await verification.getByRole("alert").filter({ hasText: "Check your number and try again" }).waitFor();
+      assert.equal(await verification.getByLabel("Mobile Number", { exact: true }).inputValue(), "9999911111");
+      assert.equal(creates, 0, "failed delivery does not submit a ride");
+      await verification.getByRole("button", { name: "Send Code" }).click();
+      await verification.getByText(/verification code sent via SMS/).waitFor();
       for (let i = 1; i <= 6; i++) await verification.getByLabel(`Verification code digit ${i} of 6`).fill(String(i));
       await verification.getByRole("button", { name: "Verify & Link Number" }).click();
       await verification.waitFor({ state: "hidden" });
@@ -107,10 +142,10 @@ try {
     }
     await page.getByText("Test ride not submitted", { exact: true }).waitFor();
     assert.equal(creates, 1);
-    assert.equal(sends, initiallyVerified ? 0 : 1);
+    assert.equal(sends, initiallyVerified ? 0 : 2);
     assert.equal(await verification.count(), 0);
     assert.equal(await page.getByRole("textbox", { name: "Contact number" }).count(), 0);
-    console.log(`${width}px ${theme}: four quiet initial ride options, expanded inventory, no repeated phone field; verified WhatsApp only when prompted.`);
+    console.log(`${width}px ${theme}: four quiet initial ride options, expanded inventory, no repeated phone field; verification only when prompted; retry and SMS fallback preserve checkout.`);
     await context.close();
   }
 } finally {
