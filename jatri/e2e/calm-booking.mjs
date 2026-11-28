@@ -27,6 +27,8 @@ try {
       if (url.pathname === "/api/auth/session") json = { user };
       if (url.pathname === "/api/me") json = { ...user, user };
       if (url.pathname === "/api/booking/quote") json = { success: true, quote };
+      if (url.pathname === "/api/user/family") json = { success: true, family: null };
+      if (url.pathname === "/api/user/verify-student" || url.pathname === "/api/user/safety-matching") json = { success: false };
       if (url.pathname === "/api/auth/phone/send-otp") {
         sends++;
         assert.equal(route.request().postDataJSON().mobileNumber, "9999911111");
@@ -53,16 +55,26 @@ try {
     if (!initiallyVerified) {
       // Simulate the return from sign-in with the same one-shot marker AuthModal sets.
       await page.evaluate(() => sessionStorage.setItem("jaatri_phone_prompt_after_sign_in", String(Date.now())));
-      await page.reload();
+      await page.goto(origin + "/book?" + query);
       const signInPrompt = page.getByRole("dialog", { name: "Verify your WhatsApp number" });
       await signInPrompt.waitFor();
       await page.keyboard.press("Escape");
       await signInPrompt.waitFor({ state: "hidden" });
       assert.equal(await page.evaluate(() => sessionStorage.getItem("jaatri_phone_prompt_after_sign_in")), null);
     }
+    if (width < 768) await page.goto(origin + "/settings");
     await page.goto(origin + "/book?" + query);
     const rides = page.getByRole("region", { name: "Choose a trip" });
     await rides.waitFor();
+    if (width < 768) {
+      assert.equal(await page.getByRole("button", { name: "Go back" }).count(), 0);
+      assert.equal(await page.getByRole("link", { name: "Home", exact: true }).count(), 0);
+      await page.goBack();
+      await page.waitForURL(u => u.pathname === "/settings");
+      await page.goto(origin + "/book?" + query);
+      await rides.waitFor();
+      console.log("Mobile map: no floating navigation buttons; browser Back returns to the previous page.");
+    }
     assert.equal(await rides.getByRole("radio").count(), 4);
     const more = rides.getByRole("button", { name: "More ride options" });
     await more.click();

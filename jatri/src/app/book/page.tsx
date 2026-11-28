@@ -2463,19 +2463,6 @@ export default function BookPage() {
           /* Mobile Fullscreen Map with Non-Colliding Bottom Sheet Overlay */
           <div className="relative w-full h-[100dvh] overflow-hidden">
             <h1 className="sr-only">Plan your trip</h1>
-            {/* Floating Top-Left Home / Back CTA over Mobile Map */}
-            <div className="absolute top-3 left-3 z-30 flex items-center gap-1.5 pointer-events-auto">
-              <button
-                type="button"
-                onClick={() => router.back()}
-                className="min-w-[44px] min-h-[44px] bg-[var(--surface-raised)] hover:bg-[var(--surface-subtle)] text-[var(--text-primary)] rounded-full shadow-sm flex items-center justify-center transition"
-                title="Back"
-                aria-label="Go back"
-              >
-                <ArrowLeft size={14} />
-              </button>
-            </div>
-
             {/* Floating Top-Right Sign In CTA for Mobile when unauthenticated */}
             {!isAuthenticated && sessionStatus !== "loading" && (
               <button
