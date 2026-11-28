@@ -8,6 +8,8 @@ import { auth } from "@/auth";
 import { calculateCommissionSplit } from "@/lib/commission";
 import { sendPushToUser } from "@/lib/webPush";
 import { findEligibleCandidates } from "@/lib/driverMatchingEngine";
+import { H3_DISPATCH_POLICY } from "@/lib/dispatchRanking";
+import { withoutRiderSecrets } from "@/lib/bookingPrivacy";
 import { idempotency } from "@/lib/idempotency";
 import { ACTIVE_BOOKING_STATUSES, SEARCHING_BOOKING_STATUSES, STALE_SEARCH_MS, dispatchSearchStartedAt, transitionBookingState } from "@/lib/bookingStateMachine";
 import { getRequestId } from "@/lib/apiResponse";
@@ -215,6 +217,7 @@ export async function POST(req: Request) {
       excludeDriverIds: session.user.id ? [session.user.id] : [],
       driverPreference: validDriverPreference,
       passengerId: session.user.id,
+      ...(isScheduled ? { matchingPolicyVersion: "v1" } : {}),
     });
 
     let nearestVendor: any = null;
@@ -302,10 +305,13 @@ export async function POST(req: Request) {
           }))
         : undefined;
 
+    const h3Offer = !isScheduled && matchResult.matchingPolicyVersion === H3_DISPATCH_POLICY;
+    const offerStartedAt = h3Offer ? new Date() : undefined;
     const booking = await Booking.create({
       user: session.user.id,
-      driver: undefined,
-      vehicle: undefined,
+      driver: h3Offer ? nearestVendor._id : undefined,
+      vehicle: h3Offer ? nearestVehicle._id : undefined,
+      ...(offerStartedAt ? { dispatchSearchStartedAt: offerStartedAt, dispatchAttemptStartedAt: offerStartedAt } : {}),
       pickupAddress: pickupDetails?.formattedAddress || pickup,
       dropAddress: dropDetails?.formattedAddress || drop,
       pickupDetails: pickupDetails
@@ -362,7 +368,7 @@ export async function POST(req: Request) {
       adminCommission: commissionSplit.adminCommission + userOutstanding,
       partnerAmount: commissionSplit.partnerAmount,
       userMobileNumber: effectiveUserMobile,
-      driverMobileNumber: "",
+      driverMobileNumber: h3Offer ? nearestVendor.mobileNumber || "" : "",
       candidateDrivers: sortedCandidates.map((c) => c._id),
       currentDriverIndex: 0,
       shareToken: `rt_${crypto.randomBytes(16).toString("hex")}`,
@@ -396,19 +402,19 @@ export async function POST(req: Request) {
       pickupOtpExpires: new Date(Date.now() + 2 * 60 * 60 * 1000), // 2 hours
       status: isScheduled ? "scheduled" : "requested",
       driverPreference: validDriverPreference,
-      matchingPolicyVersion: "v1",
+      matchingPolicyVersion: h3Offer ? H3_DISPATCH_POLICY : "v1",
     });
 
     unattachedStudentReservation = null;
 
-    // 4️⃣ Safely broadcast socket events and Web Push to ALL candidate drivers simultaneously
+    // The H3 batch is a ranked queue; only its current driver gets an offer.
     const eventName = isScheduled ? "new-scheduled-booking" : "new-booking";
-    for (const candidate of sortedCandidates) {
+    for (const candidate of h3Offer ? sortedCandidates.slice(0, 1) : sortedCandidates) {
       try {
         await emitSocketEvent({
           userId: candidate._id.toString(),
           event: eventName,
-          data: booking,
+          data: h3Offer ? withoutRiderSecrets(booking) : booking,
         });
       } catch (err) {
         console.warn(`Socket emission error to candidate ${candidate._id}:`, err);

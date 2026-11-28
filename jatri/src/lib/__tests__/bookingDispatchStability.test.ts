@@ -53,6 +53,42 @@ beforeEach(() => {
 });
 
 describe("booking dispatch stability", () => {
+  it("does not accept a queued H3 driver or a stale one-driver offer", async () => {
+    const now = Date.now();
+    const offered = booking({
+      status: "requested", matchingPolicyVersion: "h3-v1",
+      candidateDrivers: [originalDriver, replacementDriver],
+      dispatchSearchStartedAt: new Date(now - 1_000), dispatchAttemptStartedAt: new Date(now - 1_000),
+    });
+    f.findById.mockResolvedValue(offered);
+    const params = { bookingId, actorRole: "driver" as const, targetStatus: "confirmed" as const, expectedOffer: offered };
+    expect(await transitionBookingState({ ...params, actorId: replacementDriver, payload: { driver: replacementDriver }}))
+      .toMatchObject({ success: false, errorCode: "UNAUTHORIZED" });
+    const expired = { ...offered, dispatchAttemptStartedAt: new Date(now - 46_000) } as IBooking;
+    f.findById.mockResolvedValue(expired);
+    expect(await transitionBookingState({ ...params, expectedOffer: expired, actorId: originalDriver, payload: { driver: originalDriver }}))
+      .toMatchObject({ success: false, errorCode: "UNAUTHORIZED" });
+    expect(f.claim).not.toHaveBeenCalled();
+  });
+
+  it("does not accept an H3 offer after another transition wins the exact-offer CAS", async () => {
+    const offered = booking({
+      status: "requested", matchingPolicyVersion: "h3-v1",
+      candidateDrivers: [originalDriver, replacementDriver],
+      dispatchSearchStartedAt: new Date(), dispatchAttemptStartedAt: new Date(),
+    });
+    f.findById.mockResolvedValueOnce(offered).mockResolvedValueOnce(booking({ status: "cancelled" }));
+    f.claim.mockResolvedValue(null);
+    expect(await transitionBookingState({
+      bookingId, actorId: originalDriver, actorRole: "driver", targetStatus: "confirmed",
+      expectedOffer: offered, payload: { driver: originalDriver },
+    })).toMatchObject({ success: false, currentStatus: "cancelled", errorCode: "RACE_CONDITION" });
+    expect(f.claim).toHaveBeenCalledWith(expect.objectContaining({
+      _id: bookingId, driver: originalDriver, status: "requested", currentDriverIndex: 1, updatedAt: offered.updatedAt,
+    }), expect.anything(), { new: true });
+    expect(f.emit).not.toHaveBeenCalled();
+  });
+
   it("commits the replacement and never publishes a false terminal update", async () => {
     const observed = booking();
     f.claim.mockResolvedValue(booking({ status: "requested", driver: replacementDriver }));

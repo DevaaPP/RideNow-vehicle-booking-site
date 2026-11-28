@@ -19,6 +19,7 @@
     "bcryptjs": "^3.0.3",
     "cloudinary": "^2.9.0",
     "framer-motion": "^12.25.0",
+    "h3-js": "4.4.0",
     "lucide-react": "^0.562.0",
     "maplibre-gl": "^6.11.2",
     "mongoose": "^9.13.1",
