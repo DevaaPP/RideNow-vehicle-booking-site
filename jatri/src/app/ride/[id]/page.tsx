@@ -27,6 +27,8 @@ import { Call112, EmergencySosDialog, SosStatus, emergencyAction, recordRideSos 
 import { calculateCancellationPenalty } from "@/lib/cancellationRules";
 import { loadRazorpayScript } from "@/lib/loadRazorpay";
 
+// Keep the existing rider feed working until Render is staged and verified.
+const PUSH_TRACKING_ENABLED = process.env.NEXT_PUBLIC_RIDER_LIVE_PUSH_ENABLED === "true";
 const LiveRideMap = nextDynamic(() => import("@/features/maps/components/LiveTrackingMap"), { ssr: false });
 
 /* ─── TYPES ──────────────────────────────────────────────────────────── */
@@ -540,7 +542,7 @@ export default function RidePage() {
 
   useEffect(() => {
     if (typeof id !== "string" || !canTrack) return;
-    return subscribeRiderLive(id, {
+    const handlers: Parameters<typeof subscribeRiderLive>[1] = {
       onSnapshot(data) {
         const { bookingId, driverLocation, ...fields } = data as unknown as Omit<Partial<BookingDetails>, "_id"> & {
           bookingId: string; driverLocation: unknown; safetyStatus?: string | null;
@@ -578,7 +580,55 @@ export default function RidePage() {
         setIsSocketConnected(false);
       },
       onEnded: () => setError("This ride is no longer available."),
-    });
+    };
+    if (PUSH_TRACKING_ENABLED) return subscribeRiderLive(id, handlers);
+
+    // Temporary deployment compatibility. This timer does not exist in push
+    // mode, even if that socket drops. Retire it after rollout.
+    const socket = getSocket();
+    let active = true;
+    let request: AbortController | undefined;
+    const refresh = async () => {
+      if (!active || request) return;
+      request = new AbortController();
+      try {
+        const res = await fetch(`/api/booking/${id}/status`, { cache: "no-store", signal: request.signal });
+        if (!active) return;
+        if ([401, 403, 404].includes(res.status)) return handlers.onEnded();
+        if (!res.ok) return;
+        const { status, paymentStatus, fare, driver, vehicle, driverLocation, pickupOtp, dropOtp,
+          isPanicActive, safetyStatus } = await res.json();
+        if (active && typeof status === "string") {
+          handlers.onSnapshot({
+            bookingId: id, status, driverLocation,
+            ...{ paymentStatus, fare, driver, vehicle, driverMobileNumber: driver?.mobileNumber || "",
+              pickupOtp, dropOtp, isPanicActive, safetyStatus },
+          });
+          setIsSocketConnected(socket.connected);
+        }
+      } catch {
+        // Retain the last verified state during transient errors.
+      } finally { request = undefined; }
+    };
+    const disconnect = () => handlers.onWaiting();
+    const position = (point: { bookingId?: string; timestamp: number; latitude: number; longitude: number }) => {
+      if (point?.bookingId !== id || !Number.isFinite(point.timestamp) ||
+          !Number.isFinite(point.latitude) || !Number.isFinite(point.longitude)) return;
+      handlers.onPosition(point);
+    };
+    socket.on("driver-location", position);
+    socket.on("disconnect", disconnect);
+    socket.on("connect", refresh);
+    const interval = setInterval(refresh, 3_000);
+    void refresh();
+    return () => {
+      active = false;
+      request?.abort();
+      clearInterval(interval);
+      socket.off("driver-location", position);
+      socket.off("disconnect", disconnect);
+      socket.off("connect", refresh);
+    };
   }, [id, canTrack]);
 
   useEffect(() => {
@@ -591,8 +641,8 @@ export default function RidePage() {
 
   const driverLocationIsLastKnown = Boolean(driverPos) && (gpsStale || !isSocketConnected);
 
-  // Calls and chat still use the existing participant room. Lifecycle and GPS
-  // are only applied from the authenticated rider-specific feed above.
+  // Calls and chat still use the existing participant room. During rollout
+  // this also carries GPS for the compatibility path above.
   useEffect(() => {
     if (typeof id !== "string" || !canTrack) return;
     const bookingIdStr = id;

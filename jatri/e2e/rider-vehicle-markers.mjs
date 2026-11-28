@@ -24,7 +24,8 @@ const ride = { _id: trip, user: rider, driver, status: "confirmed", paymentStatu
 const port = 3951;
 const server = createServer();
 const io = new Server(server, { transports: ["websocket"] });
-const ns = io.of("/rider-live");
+const legacy = process.env.AUDIT_EXPECT_LEGACY === "true";
+const ns = legacy ? null : io.of("/rider-live");
 let stream;
 let feedsOpened = 0;
 let gatewayReads = 0;
@@ -66,19 +67,19 @@ io.on("connection", (socket) => {
   socket.on("join-booking", ({ bookingId }) => socket.join("booking-" + bookingId));
   socket.on("leave-booking", (id) => socket.leave("booking-" + id));
 });
-ns.use((socket, next) => {
+ns?.use((socket, next) => {
   assert.equal(socket.conn.transport.name, "websocket");
   if (socket.handshake.auth?.token !== "fixture-token" || socket.handshake.auth?.bookingId !== trip) {
     return next(new Error("invalid fixture credentials"));
   }
   next();
 });
-ns.on("connection", (socket) => {
+ns?.on("connection", (socket) => {
   joins++;
   feed.subscribe(socket, trip, rider.id);
 });
 await new Promise((done) => server.listen(port, "127.0.0.1", done));
-feed.start();
+if (!legacy) feed.start();
 let browser;
 const wait = async (test, message) => {
   for (let i = 0; i < 150; i++) {
@@ -112,7 +113,7 @@ try {
     if (!url.pathname.startsWith("/api/")) return route.continue();
     let json = {};
     if (url.pathname === "/api/booking/" + trip) { detailRequests++; json = ride; }
-    if (url.pathname === "/api/booking/" + trip + "/status") { statusRequests++; json = { status: phase }; }
+    if (url.pathname === "/api/booking/" + trip + "/status") { statusRequests++; json = { status: phase, paymentStatus: ride.paymentStatus, fare: ride.fare, driver, vehicle, driverLocation: null }; }
     if (url.pathname === "/api/socket/token") {
       tokenRequests++;
       json = { success: true, token: "fixture-token", userId: rider.id, expiresAt: Date.now() + 24 * 60 * 60 * 1000 };
@@ -129,6 +130,22 @@ try {
   page.on("pageerror", (error) => errors.push(error.message));
   await page.clock.install();
   await page.goto(origin + "/ride/" + trip);
+  if (legacy) {
+    await wait(() => statusRequests > 0 && io.sockets.adapter.rooms.get("booking-" + trip)?.size === 1, "legacy ride did not join the existing gateway");
+    const marker = page.getByLabel("Driver location: Car", { exact: true });
+    io.to("booking-" + trip).emit("driver-location", { bookingId: trip, latitude: 26.155, longitude: 91.735, timestamp: Date.now() });
+    await marker.waitFor({state:"attached"});
+    phase = "started";
+    await page.getByText("On the Way", {exact:true}).first().waitFor({timeout:7000});
+    phase = "cancelled";
+    await page.getByText("Ride Cancelled", {exact:true}).first().waitFor({timeout:7000});
+    const stoppedAt = statusRequests;
+    await page.clock.fastForward(10_000);
+    assert.equal(statusRequests, stoppedAt);
+    assert.equal(gatewayReads, 0);
+    assert.deepEqual(errors, []);
+    console.log("Rollout flag off: old gateway worked, new vehicle artwork and legacy GPS rendered, and the existing status refresh stopped on cancellation.");
+  } else {
   await wait(() => joins === 1 && gatewayReads === 1, "gateway never seeded tracking");
   await wait(async () => !(await page.getByText("Live tracking reconnecting…").count()), "first snapshot did not mark live");
   io.to("booking-" + trip).emit("booking-updated", { bookingId: trip, status: "cancelled" });
@@ -239,6 +256,7 @@ try {
   assert.equal(tokenRequests, 1);
   assert.deepEqual(errors, []);
   console.log("WebSocket-only rider feed: zero HTTP status reads across idle, GPS, reconnect, stream recovery and cancellation; one initial detail read and one auth token read.");
+  }
 } finally {
   await browser?.close();
   await feed.stop();
