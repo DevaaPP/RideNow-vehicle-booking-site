@@ -3,19 +3,22 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import * as maplibregl from "maplibre-gl";
 import { LIVE_TRACKING_MAP_STYLE } from "@/lib/mapConfig";
-import { applyMapPalette, fitMapPadding, labelMap, makeLocationMarker, makeVehicleMarker, MapAttribution, MapControls, mapFrame, MapUnavailable, observeMapSize, prepareMapRuntime, refreshLocationMarker, vehicleSymbol } from "./MapChrome";
+import { applyMapPalette, fitMapPadding, labelMap, makeLocationMarker, makeVehicleMarker, MapAttribution, MapControls, mapFrame, MapUnavailable, observeMapSize, prepareMapRuntime, refreshLocationMarker, updateVehicleMarkerLabel, vehicleSymbol } from "./MapChrome";
 import styles from "./map-chrome.module.css";
+import { mapVehicleType } from "./vehicleMarkerArt";
 
 type VehicleType = "auto" | "car" | "bike" | "suv" | string;
 
 type Props = {
   driverLocation?: [number, number] | null;
+  driverKey?: string;
   pickupLocation?: [number, number] | null;
   dropLocation?: [number, number] | null;
   pickupAddress?: string;
   dropAddress?: string;
   status: "arriving" | "ongoing" | "completed" | string;
   vehicleType?: VehicleType;
+  vehicleModel?: string;
   etaMinutes?: number;
   rideOverlay?: boolean;
   onStats?: (data: {
@@ -41,12 +44,8 @@ function createDriverMarkerEl(type: VehicleType, etaMinutes?: number) {
   eta.className = styles.eta;
   eta.textContent = etaMinutes && etaMinutes > 0 ? `${Math.round(etaMinutes)} min` : "";
   eta.hidden = !eta.textContent;
-  const heading = document.createElement("span");
-  heading.className = styles.heading;
-  heading.setAttribute("aria-hidden", "true");
-  heading.hidden = true;
-  marker.container.prepend(eta, heading);
-  return { ...marker, eta, heading };
+  marker.container.prepend(eta);
+  return { ...marker, eta };
 }
 
 interface RouteResult {
@@ -135,16 +134,19 @@ async function fetchRoadRoute(
 /* ─── MAIN COMPONENT ────────────────────────────────────────────────── */
 export default function LiveTrackingMap({
   driverLocation,
+  driverKey,
   pickupLocation,
   dropLocation,
   pickupAddress,
   dropAddress,
   status,
   vehicleType = "car",
+  vehicleModel,
   etaMinutes,
   onStats,
   rideOverlay = false,
 }: Props) {
+  const markerVehicleType = mapVehicleType(vehicleType, vehicleModel) ?? "car";
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const [readyMap, setReadyMap] = useState<maplibregl.Map | null>(null);
@@ -152,12 +154,13 @@ export default function LiveTrackingMap({
   const initial = useRef({ driverLocation, pickupLocation, dropLocation });
   const tripRequest = useRef<AbortController | null>(null);
   const approachRequest = useRef<AbortController | null>(null);
-  const vehicleTypeRef = useRef(vehicleType);
+  const vehicleTypeRef = useRef(markerVehicleType);
 
   const driverMarkerRef = useRef<maplibregl.Marker | null>(null);
   const vehicleElRef = useRef<HTMLElement | null>(null);
   const etaBadgeRef = useRef<HTMLElement | null>(null);
-  const headingRef = useRef<HTMLElement | null>(null);
+  const vehicleBearing = useRef<number | null>(null);
+  const screenBearing = useRef(0);
   const lastDriverPosition = useRef<[number, number] | null>(null);
   const pickupMarkerRef = useRef<maplibregl.Marker | null>(null);
   const dropMarkerRef = useRef<maplibregl.Marker | null>(null);
@@ -289,6 +292,28 @@ export default function LiveTrackingMap({
     sync("drop", dropLocation, dropAddress, dropMarkerRef);
   }, [readyMap, pickupLocation, dropLocation, pickupAddress, dropAddress]);
 
+  const orientVehicle = useCallback((map: maplibregl.Map, reset = false) => {
+    if (!vehicleElRef.current) return;
+    const target = vehicleBearing.current === null ? 0 : vehicleBearing.current - map.getBearing();
+    const old = screenBearing.current;
+    // Avoid spinning a full turn when crossing the 0/360 degree boundary.
+    screenBearing.current = reset ? target : old + ((((target - old) % 360) + 540) % 360 - 180);
+    vehicleElRef.current.style.setProperty("--vehicle-bearing", `${screenBearing.current}deg`);
+  }, []);
+
+  useEffect(() => {
+    if (!readyMap) return;
+    const rotate = () => orientVehicle(readyMap);
+    readyMap.on("rotate", rotate);
+    return () => { readyMap.off("rotate", rotate); };
+  }, [readyMap, orientVehicle]);
+
+  useEffect(() => {
+    lastDriverPosition.current = null;
+    vehicleBearing.current = null;
+    if (readyMap) orientVehicle(readyMap, true);
+  }, [driverKey, readyMap, orientVehicle]);
+
   useEffect(() => {
     if (!readyMap) return;
     if (!validPosition(driverLocation) || status === "completed") {
@@ -296,26 +321,27 @@ export default function LiveTrackingMap({
       driverMarkerRef.current = null;
       vehicleElRef.current = null;
       etaBadgeRef.current = null;
-      headingRef.current = null;
       lastDriverPosition.current = null;
+      vehicleBearing.current = null;
       return;
     }
 
     const point: [number, number] = [driverLocation[1], driverLocation[0]];
+    const added = !driverMarkerRef.current;
     if (!driverMarkerRef.current) {
-      const { container, vehicleEl, eta, heading } = createDriverMarkerEl(vehicleType, etaMinutes);
+      const { container, vehicleEl, eta } = createDriverMarkerEl(markerVehicleType, etaMinutes);
       vehicleElRef.current = vehicleEl;
       etaBadgeRef.current = eta;
-      headingRef.current = heading;
+      vehicleTypeRef.current = markerVehicleType;
       driverMarkerRef.current = new maplibregl.Marker({ element: container, anchor: "center" }).setLngLat(point).addTo(readyMap);
-      vehicleTypeRef.current = vehicleType;
     } else {
       driverMarkerRef.current.setLngLat(point);
-      if (vehicleTypeRef.current !== vehicleType) {
-        const next = vehicleSymbol(vehicleType);
+      if (vehicleTypeRef.current !== markerVehicleType) {
+        const next = vehicleSymbol(markerVehicleType);
         vehicleElRef.current?.replaceWith(next);
         vehicleElRef.current = next;
-        vehicleTypeRef.current = vehicleType;
+        vehicleTypeRef.current = markerVehicleType;
+        updateVehicleMarkerLabel(driverMarkerRef.current.getElement(), "Driver location", markerVehicleType);
       }
       const eta = etaBadgeRef.current;
       if (eta) {
@@ -324,14 +350,13 @@ export default function LiveTrackingMap({
       }
     }
     const previous = lastDriverPosition.current;
-    const heading = headingRef.current;
     if (!previous) lastDriverPosition.current = driverLocation;
-    else if (heading && Math.hypot(driverLocation[0] - previous[0], driverLocation[1] - previous[1]) > .00005) {
-      heading.style.transform = `rotate(${bearingBetween(previous, driverLocation)}deg)`;
-      heading.hidden = false;
+    else if (Math.hypot(driverLocation[0] - previous[0], driverLocation[1] - previous[1]) > .00005) {
+      vehicleBearing.current = bearingBetween(previous, driverLocation);
       lastDriverPosition.current = driverLocation;
     }
-  }, [readyMap, driverLocation, vehicleType, etaMinutes, status]);
+    orientVehicle(readyMap, added);
+  }, [readyMap, driverKey, driverLocation, markerVehicleType, etaMinutes, status, orientVehicle]);
 
   const onStatsRef = useRef(onStats);
   useEffect(() => {

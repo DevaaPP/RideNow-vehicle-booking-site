@@ -319,6 +319,8 @@ export default function RidePage() {
   const feedVersion = useRef(0);
   const currentDriver = useRef<string | undefined>(undefined);
   const gpsTimestamp = useRef(0);
+  const [gpsReceivedAt, setGpsReceivedAt] = useState(0);
+  const [gpsStale, setGpsStale] = useState(true);
   const renderedId = useRef(id);
   renderedId.current = id;
 
@@ -496,10 +498,17 @@ export default function RidePage() {
       if (p) setPickupPos(p);
       if (d) setDropPos(d);
       
-      // Update driver location dynamically from database coords if present
-      if (data.driver?.location) {
-        const drv = extractCoords(data.driver.location);
-        if (drv) setDriverPos(drv);
+      const nextDriver = data.driver?._id;
+      const changedDriver = nextDriver !== currentDriver.current;
+      if (changedDriver) {
+        gpsTimestamp.current = 0;
+        setGpsReceivedAt(0);
+        setGpsStale(true);
+      }
+      currentDriver.current = nextDriver;
+      if (!gpsTimestamp.current) {
+        const point = extractCoords(data.driver?.location);
+        if (changedDriver || point) setDriverPos(point?.every(Number.isFinite) ? point : null);
       }
     } catch (e) {
       if (!silent && !signal?.aborted && renderedId.current === id) setError(e instanceof Error ? e.message : "Something went wrong");
@@ -513,6 +522,8 @@ export default function RidePage() {
     const controller = new AbortController();
     feedVersion.current++;
     gpsTimestamp.current = 0;
+    setGpsReceivedAt(0);
+    setGpsStale(true);
     currentDriver.current = undefined;
     setBooking(null);
     setDriverPos(null);
@@ -536,11 +547,17 @@ export default function RidePage() {
         };
         feedVersion.current++;
         const nextDriver = fields.driver?._id;
-        if (nextDriver !== currentDriver.current) gpsTimestamp.current = 0;
+        const changedDriver = nextDriver !== currentDriver.current;
+        if (changedDriver || RIDER_TRACKING_TERMINAL.has(data.status)) {
+          gpsTimestamp.current = 0;
+          setGpsReceivedAt(0);
+          setGpsStale(true);
+          setDriverPos(null);
+        }
         currentDriver.current = nextDriver;
-        if (!gpsTimestamp.current) {
+        if (nextDriver && !gpsTimestamp.current && !RIDER_TRACKING_TERMINAL.has(data.status)) {
           const point = extractCoords(driverLocation);
-          setDriverPos(point?.every(Number.isFinite) ? point : null);
+          if (point?.every(Number.isFinite)) setDriverPos(point);
         }
         setBooking((prev) => {
           if (!prev || prev._id !== bookingId || RIDER_TRACKING_TERMINAL.has(prev.status)) return prev;
@@ -551,17 +568,28 @@ export default function RidePage() {
         setIsSocketConnected(true);
       },
       onPosition({ latitude, longitude, timestamp }) {
-        if (timestamp < gpsTimestamp.current) return;
+        if (timestamp <= gpsTimestamp.current || !currentDriver.current) return;
         gpsTimestamp.current = timestamp;
+        setGpsReceivedAt(Date.now());
+        setGpsStale(false);
         setDriverPos([latitude, longitude]);
       },
       onWaiting() {
-        gpsTimestamp.current = 0;
         setIsSocketConnected(false);
       },
       onEnded: () => setError("This ride is no longer available."),
     });
   }, [id, canTrack]);
+
+  useEffect(() => {
+    if (!canTrack || !gpsReceivedAt) return;
+    // Presentation only: never fetch or ping for a point just because it ages.
+    const staleAt = gpsReceivedAt + 20_000;
+    const timer = setTimeout(() => setGpsStale(true), Math.max(0, staleAt - Date.now()));
+    return () => clearTimeout(timer);
+  }, [canTrack, gpsReceivedAt]);
+
+  const driverLocationIsLastKnown = Boolean(driverPos) && (gpsStale || !isSocketConnected);
 
   // Calls and chat still use the existing participant room. Lifecycle and GPS
   // are only applied from the authenticated rider-specific feed above.
@@ -837,13 +865,15 @@ export default function RidePage() {
         <LiveRideMap
           rideOverlay
           driverLocation={driverPos}
+          driverKey={booking.driver?._id}
           pickupLocation={pickupPos}
           dropLocation={dropPos}
           pickupAddress={booking?.pickupAddress}
           dropAddress={booking?.dropAddress}
           status={mapStatus}
           vehicleType={booking?.vehicle?.type ?? "car"}
-          etaMinutes={displayEta}
+          vehicleModel={booking?.vehicle?.vehicleModel}
+          etaMinutes={driverLocationIsLastKnown ? undefined : displayEta}
           onStats={({ distanceToPickup, durationToPickup, distanceToDrop, durationToDrop }: any) => {
             setDistanceToPickup(distanceToPickup); setEtaToPickup(durationToPickup);
             setDistanceToDrop(distanceToDrop);     setEtaToDrop(durationToDrop);
@@ -870,6 +900,11 @@ export default function RidePage() {
             <span className={`w-2 h-2 rounded-full ${cfg.dot}`} />
             <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)]">{cfg.label}</span>
           </div>
+          {canTrack && isSocketConnected && driverLocationIsLastKnown && (
+            <p role="status" className="rounded-[8px] border border-[var(--border-interactive)] bg-[var(--surface-raised)] px-2.5 py-1 text-center text-xs font-semibold text-[var(--text-primary)]">
+              Last known location
+            </p>
+          )}
           {canTrack && !isSocketConnected && (
             <div className="flex items-center gap-1.5 bg-[#ffdc89] text-[#40280e] px-2.5 py-1 rounded-[8px] border border-[#9a621c] font-mono text-[10px] font-bold uppercase tracking-wider">
               <span className="w-1.5 h-1.5 rounded-full bg-[#142238] animate-pulse" />

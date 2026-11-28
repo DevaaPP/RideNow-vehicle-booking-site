@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Map, Marker } from "maplibre-gl";
 import { VOYAGER_MAP_STYLE } from "@/lib/mapConfig";
-import { applyMapPalette, labelMap, makeVehicleMarker, MapAttribution, MapControls, mapFrame, MapUnavailable, observeMapSize, prepareMapRuntime } from "./MapChrome";
+import { applyMapPalette, labelMap, makeVehicleMarker, MapAttribution, MapControls, mapFrame, MapUnavailable, observeMapSize, prepareMapRuntime, updateVehicleMarkerLabel } from "./MapChrome";
 
 type Props = {
   coords: { latitude: number; longitude: number } | null;
@@ -59,6 +59,7 @@ export default function DriverLocationMap({ coords, vehicleType }: Props) {
       map.jumpTo({ center: [lng, lat], zoom: Math.max(map.getZoom(), 15) });
     } else {
       marker.current.getElement().replaceChildren(icon.vehicleEl);
+      updateVehicleMarkerLabel(marker.current.getElement(), markerName, vehicleType);
       marker.current.setLngLat([lng, lat]);
     }
   }, [map, lat, lng, vehicleType]);

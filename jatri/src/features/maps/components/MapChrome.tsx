@@ -4,6 +4,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { getVersion, setWorkerUrl, type Map, type PaddingOptions } from "maplibre-gl";
 import { Crosshair, MapPinOff, Minus, Plus } from "lucide-react";
 import styles from "./map-chrome.module.css";
+import { vehicleMarkerShape } from "./vehicleMarkerArt";
 
 export const mapFrame = styles.frame;
 
@@ -104,32 +105,26 @@ export function MapControls({ map, onRecenter, recenterLabel, bottom = 0, top = 
   );
 }
 
-const vehicleIcons = {
-  bike: '<circle cx="5" cy="17" r="3"/><circle cx="19" cy="17" r="3"/><path d="m5 17 5-8h5l4 8m-7-8V6h4"/>',
-  auto: '<path d="M5 16V9l4-4h6l4 4v7M3 16h18M8 12h8M9 5l-1 7m7-7 1 7"/><circle cx="6" cy="17" r="2"/><circle cx="18" cy="17" r="2"/>',
-  truck: '<path d="M2 6h13v11H2zm13 5h4l3 3v3h-7"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
-  car: '<path d="m4 12 2-5h12l2 5M4 12h16a1 1 0 0 1 1 1v4H3v-4a1 1 0 0 1 1-1zm2 5v2m12-2v2M7 14h1m8 0h1"/>',
-};
-
-export function vehicleSymbol(type = "car") {
-  const t = type.toLowerCase().replace(/[_ -]/g, "");
-  const shape = ["bike", "scooty"].includes(t) ? "bike"
-    : ["auto", "erickshaw", "rickshaw"].includes(t) ? "auto"
-      : ["truck", "loading", "pickuptruck", "cargo"].includes(t) ? "truck" : "car";
+export function vehicleSymbol(type?: string) {
+  const vehicle = vehicleMarkerShape(type);
   const el = document.createElement("span");
   el.className = styles.vehicle;
-  el.dataset.vehicle = shape;
-  // Only our static SVG shapes, never dynamic labels or provider-supplied markup.
-  el.innerHTML = `<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${vehicleIcons[shape]}</svg>`;
+  el.dataset.vehicle = vehicle.shape;
+  el.innerHTML = vehicle.svg;
   return el;
+}
+
+export function updateVehicleMarkerLabel(container: HTMLElement, label: string, type?: string) {
+  const description = `${label}: ${vehicleMarkerShape(type).name}`;
+  container.title = description;
+  container.setAttribute("aria-label", description);
 }
 
 export function makeVehicleMarker(type: string | undefined, label: string, variant: "nearby" | "driver") {
   const container = document.createElement("div");
   container.className = `${styles.vehicleMarker} ${variant === "nearby" ? styles.nearby : ""}`;
-  container.title = label;
   container.setAttribute("role", "img");
-  container.setAttribute("aria-label", label);
+  updateVehicleMarkerLabel(container, label, type);
   const vehicleEl = vehicleSymbol(type);
   container.append(vehicleEl);
   return { container, vehicleEl };
