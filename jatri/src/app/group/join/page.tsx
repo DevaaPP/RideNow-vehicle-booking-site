@@ -1,18 +1,21 @@
 "use client";
 
-import { useState, useEffect, Suspense } from "react";
+import { useState, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import { motion } from "framer-motion";
 import {
   Users, MapPin, Navigation, IndianRupee,
   CheckCircle2, ArrowRight, Loader2, AlertCircle, Share2
 } from "lucide-react";
 
+function normalizeInviteCode(value: string) {
+  return value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+}
+
 function GroupJoinContent() {
   const params = useSearchParams();
   const router = useRouter();
 
-  const [code, setCode] = useState(params.get("code") || "");
+  const [code, setCode] = useState(() => normalizeInviteCode(params.get("code") || ""));
   const [loading, setLoading] = useState(false);
   const [joined, setJoined] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -20,7 +23,8 @@ function GroupJoinContent() {
 
   const handleJoinGroup = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!code || code.trim().length < 4) {
+    if (loading) return;
+    if (code.length !== 6) {
       setError("Please enter a valid 6-character invite code");
       return;
     }
@@ -31,7 +35,7 @@ function GroupJoinContent() {
       const res = await fetch("/api/booking/group/join", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ inviteCode: code.trim().toUpperCase(), action: "accept" }),
+        body: JSON.stringify({ inviteCode: code, action: "accept" }),
       });
 
       const data = await res.json();
@@ -48,17 +52,9 @@ function GroupJoinContent() {
     }
   };
 
-  useEffect(() => {
-    if (params.get("code")) {
-      handleJoinGroup();
-    }
-  }, []);
-
   return (
     <main tabIndex={-1} className="min-h-screen bg-[var(--background)] text-[var(--text-primary)] flex items-center justify-center p-4">
-      <motion.div
-        initial={{ opacity: 0, scale: 0.96, y: 16 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
+      <div
         className="bg-[var(--surface-raised)] border border-[var(--border-default)] w-full max-w-md rounded-[14px] p-6 sm:p-8  relative overflow-hidden"
       >
         {/* Header Icon */}
@@ -68,7 +64,7 @@ function GroupJoinContent() {
 
         <div className="text-center mb-6">
           <h1 className="text-3xl tracking-tight font-semibold text-[var(--text-primary)]">Join Group Ride</h1>
-          <p className="text-[var(--text-secondary)] text-xs sm:text-sm mt-1">Split the trip fare automatically with friends</p>
+          <p className="text-[var(--text-secondary)] text-xs sm:text-sm mt-1">Joining adds you to the group and gives you a share of the trip fare.</p>
         </div>
 
         {!joined ? (
@@ -81,16 +77,19 @@ function GroupJoinContent() {
                 id="group-invite-code"
                 autoComplete="off"
                 type="text"
-                maxLength={6}
+                autoCapitalize="characters"
+                spellCheck={false}
+                aria-describedby="group-invite-help"
                 value={code}
-                onChange={(e) => setCode(e.target.value.toUpperCase())}
+                onChange={(e) => { setCode(normalizeInviteCode(e.target.value)); setError(null); }}
                 placeholder="e.g. AB12CD"
                 className="w-full bg-[var(--surface-raised)] border border-[var(--border-default)] focus:border-[#142238] text-[var(--text-primary)] font-mono font-bold text-center text-2xl tracking-widest uppercase py-3 rounded-[8px] outline-none transition shadow-2xs"
               />
+              <p id="group-invite-help" className="mt-2 text-center text-xs text-[var(--text-secondary)]">Use the invite code shared by the trip organizer.</p>
             </div>
 
             {error && (
-              <div className="flex items-center gap-2 bg-[#faebe8] border border-[#f0c8c1] text-[#782313] p-3 rounded-[8px] text-xs font-semibold">
+              <div role="alert" className="flex items-center gap-2 bg-[#faebe8] border border-[#f0c8c1] text-[#782313] p-3 rounded-[8px] text-xs font-semibold">
                 <AlertCircle size={15} className="flex-shrink-0" />
                 <span>{error}</span>
               </div>
@@ -98,11 +97,11 @@ function GroupJoinContent() {
 
             <button
               type="submit"
-              disabled={loading || code.trim().length < 4}
-              className="w-full bg-[var(--brand-primary)] hover:bg-[var(--brand-strong)] active:scale-95 disabled:opacity-50 text-white font-bold py-3.5 rounded-[8px] text-sm transition shadow-xs flex items-center justify-center gap-2"
+              disabled={loading || code.length !== 6}
+              className="w-full bg-[var(--brand-primary)] hover:bg-[var(--brand-strong)] active:scale-95 disabled:opacity-50 text-[var(--on-primary)] font-bold py-3.5 rounded-[8px] text-sm transition shadow-xs flex items-center justify-center gap-2"
             >
               {loading ? (
-                <Loader2 className="animate-spin w-5 h-5" />
+                <><Loader2 className="animate-spin motion-reduce:animate-none w-5 h-5" aria-hidden="true" /> Joining ride…</>
               ) : (
                 <>
                   <span>Join Ride & Split Fare</span>
@@ -112,8 +111,8 @@ function GroupJoinContent() {
             </button>
           </form>
         ) : (
-          <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-4">
-            <div className="bg-[var(--surface-subtle)] border border-[var(--border-default)] p-4 rounded-[10px] text-center">
+          <div className="space-y-4">
+            <div role="status" className="bg-[var(--surface-subtle)] border border-[var(--border-default)] p-4 rounded-[10px] text-center">
               <CheckCircle2 size={32} className="text-[var(--text-primary)] mx-auto mb-1.5" />
               <h2 className="text-[var(--text-primary)] font-bold text-base">You&apos;ve Joined the Group!</h2>
               <p className="text-[var(--text-primary)] text-xs mt-0.5">Your share of the fare has been updated.</p>
@@ -134,12 +133,12 @@ function GroupJoinContent() {
             <div className="bg-[var(--surface-raised)] border border-[var(--border-default)] rounded-[10px] p-4 space-y-2.5 shadow-2xs">
               <div className="flex gap-2.5 items-center">
                 <MapPin size={15} className="text-[var(--text-primary)] flex-shrink-0" />
-                <p className="text-xs text-[var(--text-primary)] truncate">{joinResult.booking.pickupAddress}</p>
+                <p className="text-xs text-[var(--text-primary)] break-words min-w-0"><strong>Pickup:</strong> {joinResult.booking.pickupAddress}</p>
               </div>
               <div className="h-px bg-[#b3c8ca]/60" />
               <div className="flex gap-2.5 items-center">
                 <Navigation size={15} className="text-[#E34222] flex-shrink-0" />
-                <p className="text-xs text-[var(--text-primary)] truncate">{joinResult.booking.dropAddress}</p>
+                <p className="text-xs text-[var(--text-primary)] break-words min-w-0"><strong>Destination:</strong> {joinResult.booking.dropAddress}</p>
               </div>
             </div>
 
@@ -152,14 +151,14 @@ function GroupJoinContent() {
                   router.push(`/track/${token}`);
                 }
               }}
-              className="w-full bg-[var(--brand-primary)] hover:bg-[var(--brand-strong)] disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-3.5 rounded-[8px] text-sm transition flex items-center justify-center gap-2 shadow-xs"
+              className="w-full bg-[var(--brand-primary)] hover:bg-[var(--brand-strong)] disabled:opacity-50 disabled:cursor-not-allowed text-[var(--on-primary)] font-bold py-3.5 rounded-[8px] text-sm transition flex items-center justify-center gap-2 shadow-xs"
             >
               <span>{joinResult.booking.shareToken ? "Track Group Ride Live" : "Live tracking unavailable"}</span>
               <Share2 size={15} />
             </button>
-          </motion.div>
+          </div>
         )}
-      </motion.div>
+      </div>
     </main>
   );
 }

@@ -117,8 +117,9 @@ export default function PartnerBankPage() {
               </div>
 
               <button
+                type="button"
                 onClick={() => setEditMode(true)}
-                className="text-xs tabular-nums font-bold text-[var(--accent-ink)] underline flex items-center gap-1 hover:text-[#0d192b] dark:hover:text-[#263b56] cursor-pointer"
+                className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-semibold text-[var(--accent-ink)] underline"
               >
                 <Pencil size={12} />
                 Edit Account
@@ -127,14 +128,12 @@ export default function PartnerBankPage() {
           )}
       </header>
 
-        {/* ================= FORM ================= */}
-        <div
-          className={`space-y-4 ${
-            completed && !editMode ? "opacity-50 pointer-events-none" : ""
-          }`}
-        >
+        <form onSubmit={(event) => { event.preventDefault(); if (!loading && (canSubmit || completed && !editMode)) void handleSubmit(); }}>
+          <div role="status" className="sr-only">{loading ? "Saving bank details…" : ""}</div>
+        <fieldset disabled={completed && !editMode || loading} className="min-w-0 space-y-4">
           <InputFieldMinimal
-            label="Account Holder Name *"
+            label="Account holder name"
+            autoComplete="name"
             placeholder="Name exactly as printed on bank account"
             icon={<BadgeCheck size={16} />}
             value={name}
@@ -144,7 +143,9 @@ export default function PartnerBankPage() {
           />
 
           <InputFieldMinimal
-            label="Bank Account Number *"
+            label="Bank account number"
+            inputMode="numeric"
+            hint="Enter at least 9 digits."
             placeholder="e.g. 012345678901"
             icon={<CreditCard size={16} />}
             value={account}
@@ -156,7 +157,8 @@ export default function PartnerBankPage() {
           />
 
           <InputFieldMinimal
-            label="IFSC Code *"
+            label="IFSC code"
+            hint="Enter 4 letters, a zero, then 6 letters or digits."
             placeholder="e.g. HDFC0001234"
             icon={<Landmark size={16} />}
             value={ifsc}
@@ -169,7 +171,10 @@ export default function PartnerBankPage() {
           />
 
           <InputFieldMinimal
-            label="Bank Registered Mobile Number *"
+            label="Mobile number registered with your bank"
+            inputMode="numeric"
+            autoComplete="tel-national"
+            hint="Enter a 10-digit Indian mobile number."
             placeholder="10-digit registered number"
             icon={<Phone size={16} />}
             value={mobileNumber}
@@ -180,24 +185,24 @@ export default function PartnerBankPage() {
           />
 
           <InputFieldMinimal
-            label="Direct UPI ID (Optional)"
+            label="UPI ID"
             placeholder="driver@okaxis / driver@paytm"
             value={upi}
             onChange={setUpi}
             optional
           />
-        </div>
+        </fieldset>
 
         {/* ================= WHY DISABLED ================= */}
-        {!canSubmit && editMode && (
+        {!canSubmit && (!completed || editMode) && (
           <div className="mt-4 text-xs tabular-nums text-[var(--text-primary)] bg-[var(--surface-raised)] p-3 rounded-[8px] border border-[var(--border-default)] space-y-1">
             <p className="font-bold text-[#992f22] dark:text-[#ffab9c]">
-              Required Fields Missing:
+              Before you can submit:
             </p>
             {!isNameValid && <p>• Valid account holder name</p>}
             {!isAccountValid && <p>• Valid numeric bank account number</p>}
             {!isIfscValid && <p>• Standard 11-character IFSC code</p>}
-            {!isMobileValid && <p>• 10-digit verified mobile number</p>}
+            {!isMobileValid && <p>• 10-digit number registered with your bank</p>}
           </div>
         )}
 
@@ -211,7 +216,7 @@ export default function PartnerBankPage() {
 
         {/* ================= ERROR ================= */}
         {error && (
-          <div className="mt-4 p-3 rounded-[8px] bg-[#992f22]/10 dark:bg-red-950/30 border border-[#992f22] dark:border-red-900/50 text-xs text-[#992f22] dark:text-[#ffab9c] tabular-nums">
+          <div role="alert" className="mt-4 p-3 rounded-[8px] bg-[#992f22]/10 dark:bg-red-950/30 border border-[#992f22] dark:border-red-900/50 text-xs text-[#992f22] dark:text-[#ffab9c] tabular-nums">
             {error}
           </div>
         )}
@@ -219,13 +224,14 @@ export default function PartnerBankPage() {
         {/* ================= CTA ================= */}
         <motion.button
           whileTap={{ scale: 0.99 }}
-          disabled={!canSubmit || loading}
-          onClick={handleSubmit}
+          disabled={(!canSubmit && (!completed || editMode)) || loading}
+          type="submit"
           className="mt-8 w-full min-h-12 rounded-[8px] px-3 py-2 bg-[var(--action-bg)] hover:opacity-90 text-[var(--action-fg)] font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer "
         >
-          <span role={loading ? "status" : undefined}>{loading ? "Saving bank details…" : completed && !editMode ? "Open driver dashboard" : "Submit and open dashboard"}</span>
+          <span>{loading ? "Saving bank details…" : completed && !editMode ? "Open driver dashboard" : "Submit and open dashboard"}</span>
           <ArrowRight size={16} />
         </motion.button>
+        </form>
     </PartnerSetupFrame>
   );
 }
@@ -240,6 +246,9 @@ function InputFieldMinimal({
   icon,
   optional,
   maxLength,
+  autoComplete,
+  inputMode,
+  hint,
   error,
   errorText,
 }: {
@@ -250,17 +259,21 @@ function InputFieldMinimal({
   icon?: React.ReactNode;
   optional?: boolean;
   maxLength?: number;
+  autoComplete?: string;
+  inputMode?: React.HTMLAttributes<HTMLInputElement>["inputMode"];
+  hint?: string;
   error?: boolean;
   errorText?: string;
 }) {
   const id = useId();
   const hasError = Boolean(error && errorText);
+  const description = [hint && `${id}-hint`, hasError && `${id}-error`].filter(Boolean).join(" ");
 
   return (
     <div>
       <div className="flex items-center justify-between mb-1.5">
         <label htmlFor={id} className="text-sm font-medium text-[var(--text-primary)]">
-          {label}
+          {label}{!optional && <span aria-hidden="true"> *</span>}
         </label>
         {optional && (
           <span className="text-[10px] tabular-nums text-[var(--text-secondary)]">
@@ -271,14 +284,17 @@ function InputFieldMinimal({
 
       <div className="flex items-center rounded-[8px] border border-[var(--border-interactive)] bg-[var(--surface-raised)] focus-within:border-[var(--focus-ring)] transition-colors">
         {icon && (
-          <div className="pl-3 pr-2 text-[var(--text-secondary)] shrink-0">
+          <div aria-hidden="true" className="pl-3 pr-2 text-[var(--text-secondary)] shrink-0">
             {icon}
           </div>
         )}
         <input
           id={id}
           aria-invalid={hasError || undefined}
-          aria-describedby={hasError ? `${id}-error` : undefined}
+          aria-describedby={description || undefined}
+          required={!optional}
+          autoComplete={autoComplete}
+          inputMode={inputMode}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
@@ -287,7 +303,8 @@ function InputFieldMinimal({
         />
       </div>
 
-      {error && errorText && (
+      {hint && <p id={`${id}-hint`} className="mt-1 text-xs text-[var(--text-secondary)]">{hint}</p>}
+      {hasError && (
         <p id={`${id}-error`} role="status" className="mt-1 text-xs text-[#992f22] dark:text-[#ffab9c]">
           {errorText}
         </p>

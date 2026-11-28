@@ -1,6 +1,10 @@
-import Link from "next/link";
-import { ArrowRight, Bike, FileCheck, Landmark } from "lucide-react";
-import { PartnerSetupFrame, partnerAction } from "@/features/partner/components/PartnerWorkspace";
+import { Bike, FileCheck, Landmark } from "lucide-react";
+import { PartnerSetupFrame } from "@/features/partner/components/PartnerWorkspace";
+
+import StartDriverRegistration from "@/features/partner/components/StartDriverRegistration";
+import { auth } from "@/auth";
+
+export const metadata = { title: "Driver registration" };
 
 const steps = [
   {
@@ -20,7 +24,8 @@ const steps = [
   },
 ];
 
-export default function PartnerOnboard() {
+export default async function PartnerOnboard() {
+  const session = await auth();
   return (
     <PartnerSetupFrame>
       <header className="mb-5 border-b border-[var(--border-default)] pb-5 sm:mb-7 sm:pb-7">
@@ -48,9 +53,7 @@ export default function PartnerOnboard() {
 
       <div className="mt-4 flex flex-col gap-2 border-t border-[var(--border-default)] pt-5 sm:mt-6 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-[var(--text-secondary)]">Three steps to create your driver profile.</p>
-        <Link href="/partner/onboard/vehicle" className={partnerAction}>
-          Start registration <ArrowRight size={16} aria-hidden="true" />
-        </Link>
+        <StartDriverRegistration signedIn={Boolean(session?.user?.id)} />
       </div>
     </PartnerSetupFrame>
   );

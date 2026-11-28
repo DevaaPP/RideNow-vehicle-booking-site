@@ -8,12 +8,32 @@ import type { ReactNode } from "react";
 import { performFastSignOut } from "@/lib/authLogout";
 import styles from "./admin-ui.module.css";
 
+const reviewOutcomeKey = "jaatri-admin-review-outcome";
+const reviewOutcomes = {
+  "vendor-approved": "Vendor approved.",
+  "vendor-rejected": "Vendor rejected.",
+  "vehicle-approved": "Vehicle approved.",
+  "vehicle-rejected": "Vehicle rejected.",
+} as const;
+
+export function recordAdminReviewOutcome(outcome: keyof typeof reviewOutcomes) {
+  try { sessionStorage.setItem(reviewOutcomeKey, outcome); } catch { /* Navigation must still work. */ }
+}
+
+export function consumeAdminReviewOutcome() {
+  try {
+    const value = sessionStorage.getItem(reviewOutcomeKey);
+    if (!value) return "";
+    sessionStorage.removeItem(reviewOutcomeKey);
+    return Object.hasOwn(reviewOutcomes, value) ? reviewOutcomes[value as keyof typeof reviewOutcomes] : "";
+  } catch { return ""; }
+}
+
 export default function AdminChrome({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const nav = [{ key: "dashboard", title: "Overview" }, ...adminTools];
   return (
     <div className={styles.shell}>
-      <a href="#admin-content" className={styles.skipLink}>Skip to main content</a>
       <header className={styles.header}>
         <div className={styles.headerInner}>
           <Link href="/admin/dashboard" className={styles.brand}>

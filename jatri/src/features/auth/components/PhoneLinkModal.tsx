@@ -34,6 +34,7 @@ export default function PhoneLinkModal() {
   const [mobileNumber, setMobileNumber] = useState("");
   const [otp, setOtp] = useState(["", "", "", "", "", ""]);
   const [sendingOtp, setSendingOtp] = useState(false);
+  const [sentChannel, setSentChannel] = useState<"whatsapp" | "sms">("whatsapp");
   const [verifyingOtp, setVerifyingOtp] = useState(false);
   const [countdown, setCountdown] = useState(0);
   const [devOtp, setDevOtp] = useState<string | null>(null);
@@ -93,16 +94,15 @@ export default function PhoneLinkModal() {
       });
 
       if (res.data.success) {
-        if (res.data.devOtp) {
-          setDevOtp(res.data.devOtp);
-        }
+        setSentChannel(res.data.channel === "sms" ? "sms" : "whatsapp");
+        setDevOtp(res.data.devOtp || null);
         setStep("otp");
         setCountdown(30);
       } else {
-        setErrorMessage(res.data.error || "Failed to send WhatsApp code");
+        setErrorMessage(res.data.error || "Could not send your verification code. Please try again.");
       }
     } catch (err: any) {
-      setErrorMessage(err.response?.data?.error || "Error dispatching WhatsApp OTP");
+      setErrorMessage(err.response?.data?.error || "Could not send your verification code. Please try again.");
     } finally {
       setSendingOtp(false);
     }
@@ -157,6 +157,7 @@ export default function PhoneLinkModal() {
 
   return (
     <AuthDialog open={isOpen} onClose={handleDismiss} title="Verify your WhatsApp number" subtitle="Used to coordinate pickups with your driver." phoneLink focusKey={step}>
+      <p className="sr-only" role="status">{step === "otp" ? `Verification code sent via ${sentChannel === "sms" ? "SMS" : "WhatsApp"}.` : ""}</p>
       {errorMessage && (
         <div role="alert" className={`${styles.notice} ${styles.error}`}>
           <AlertCircle size={14} className="flex-shrink-0" />
@@ -208,7 +209,7 @@ export default function PhoneLinkModal() {
 
             <div className={`${styles.notice} ${styles.success}`}>
               <ShieldCheck size={14} className="shrink-0" />
-              <span>We’ll send a verification code to this number on WhatsApp.</span>
+              <span>We’ll try WhatsApp first. If needed, you may receive the code by SMS.</span>
             </div>
 
             <div className="flex gap-2 pt-1">
@@ -254,7 +255,7 @@ export default function PhoneLinkModal() {
                 <ArrowLeft size={12} /> Change +91 {mobileNumber}
               </button>
               <p className={styles.muted}>
-                Enter the 6-digit verification code sent to your WhatsApp:
+                Enter the 6-digit verification code sent via {sentChannel === "sms" ? "SMS" : "WhatsApp"}:
               </p>
             </div>
 
@@ -355,9 +356,10 @@ export default function PhoneLinkModal() {
                 <button
                   type="button"
                   onClick={() => handleSendOtp()}
+                  disabled={sendingOtp}
                   className={styles.linkAction}
                 >
-                  <WhatsAppIcon className="w-3 h-3" /> Resend WhatsApp OTP
+                  {sendingOtp ? "Sending…" : "Send another code"}
                 </button>
               )}
             </div>

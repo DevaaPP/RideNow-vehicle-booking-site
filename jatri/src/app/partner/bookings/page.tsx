@@ -2,7 +2,7 @@
 
 
 
-import { PartnerPageTitle, PartnerWorkspaceNav } from "@/features/partner/components/PartnerWorkspace";
+import { PartnerPageTitle, PartnerWorkspaceNav, partnerSecondaryAction } from "@/features/partner/components/PartnerWorkspace";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import {
@@ -62,6 +62,8 @@ interface Booking {
 export default function PartnerBookingsPage() {
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [retry, setRetry] = useState(0);
   const [statusFilter, setStatusFilter] = useState("All");
   const [selectedBookingForDetails, setSelectedBookingForDetails] = useState<any | null>(null);
   const [selectedBookingForInvoice, setSelectedBookingForInvoice] = useState<any | null>(null);
@@ -70,22 +72,25 @@ export default function PartnerBookingsPage() {
 
   useEffect(() => {
     const fetchBookings = async () => {
+      setLoading(true);
+      setLoadError(false);
       try {
         const res = await fetch("/api/partner/bookings", {
           cache: "no-store",
           headers: { "Cache-Control": "no-cache", Pragma: "no-cache" },
         });
+        if (!res.ok) throw new Error("Trips unavailable");
         const data = await res.json();
         setBookings(data.bookings || []);
-      } catch (err) {
-        console.error("Failed to fetch bookings");
+      } catch {
+        setLoadError(true);
       } finally {
         setLoading(false);
       }
     };
 
     fetchBookings();
-  }, []);
+  }, [retry]);
 
   const getStatusColor = (status: string) => {
     const colors: Record<string, string> = {
@@ -142,7 +147,7 @@ export default function PartnerBookingsPage() {
         <div>
           {/* FILTER BAR */}
           <div className="flex items-center justify-between gap-3 border-b border-[var(--border-default)] pb-3 mb-4">
-            <div className="text-xs sm:text-sm text-[var(--text-secondary)] font-medium">
+            <div role="status" className="text-xs sm:text-sm text-[var(--text-secondary)] font-medium">
               <span className="text-[var(--text-primary)] font-bold">{filteredBookings.length}</span> of {bookings.length} trips
             </div>
             <select aria-label="Filter trips by status"
@@ -159,19 +164,26 @@ export default function PartnerBookingsPage() {
             </select>
           </div>
 
+          {loadError && <div className="mb-4 rounded-lg border border-[var(--border-default)] p-4">
+            <p role="alert" className="mb-2 text-sm">Couldn’t load your trips. Check your connection and try again.</p>
+            <button type="button" className={partnerSecondaryAction} onClick={() => setRetry((count) => count + 1)}>Retry</button>
+          </div>}
+
           {/* SKELETON LOADING STATE */}
           {loading && (
             <div className="py-2">
+              <p role="status" className="sr-only">Loading your trips…</p>
               <RideCardSkeleton count={3} />
             </div>
           )}
 
           {/* EMPTY STATE */}
-          {!loading && filteredBookings.length === 0 && (
+          {!loading && !loadError && filteredBookings.length === 0 && (
             <div className="bg-[var(--surface-raised)] rounded-[14px] border border-[var(--border-default)] p-8 sm:p-12 text-center ">
               <Car className="w-12 h-12 text-[#475a65]/40 dark:text-[#c9d8df]/40 mx-auto mb-3" />
-              <h3 className="text-base sm:text-lg font-sans font-bold text-[var(--text-primary)]">No bookings yet</h3>
-              <p className="text-[var(--text-secondary)] text-xs sm:text-sm mt-1">Trips will appear here once they are assigned to you.</p>
+              <h2 className="text-base sm:text-lg font-semibold text-[var(--text-primary)]">{statusFilter === "All" ? "No trips yet" : "No trips match this filter"}</h2>
+              <p className="mt-1 text-sm text-[var(--text-secondary)]">{statusFilter === "All" ? "Trips appear here once they’re assigned to you." : "Choose another status or show all trips."}</p>
+              {statusFilter !== "All" && <button type="button" onClick={() => setStatusFilter("All")} className={`mt-3 ${partnerSecondaryAction}`}>Show all trips</button>}
             </div>
           )}
 

@@ -15,7 +15,7 @@ const LiveRideMap = nextDynamic(() => import("@/features/maps/components/LiveTra
 type BookingStatus =
   | "requested" | "awaiting_payment" | "confirmed"
   | "started"   | "completed"        | "cancelled"
-  | "rejected"  | "expired";
+  | "rejected"  | "expired" | "payment_failed" | "no_drivers_available" | "disputed" | "scheduled" | "auto_rematching";
 
 const TERMINAL_TRACKING_STATUSES = new Set([
   "completed", "cancelled", "rejected", "expired", "payment_failed", "no_drivers_available", "disputed",
@@ -26,10 +26,15 @@ const STATUS_CONFIG: Record<BookingStatus, { label: string; sublabel: string; do
   awaiting_payment: { label: "Payment Pending", sublabel: "Awaiting customer payment",      dot: "bg-purple-400" },
   confirmed:        { label: "Driver Arriving", sublabel: "Driver heading to pickup",       dot: "bg-emerald-400" },
   started:          { label: "Trip in Progress",sublabel: "Heading to destination",          dot: "bg-blue-400" },
-  completed:        { label: "Trip Completed",  sublabel: "Passenger has arrived safely",   dot: "bg-zinc-400" },
+  completed:        { label: "Trip Completed",  sublabel: "Live tracking has ended",   dot: "bg-zinc-400" },
   cancelled:        { label: "Trip Cancelled",  sublabel: "This trip was cancelled",        dot: "bg-red-400" },
   rejected:         { label: "Trip Rejected",   sublabel: "Ride was not accepted",          dot: "bg-red-400" },
   expired:          { label: "Trip Expired",    sublabel: "Booking request timed out",      dot: "bg-orange-400" },
+  payment_failed:   { label: "Payment Failed",  sublabel: "This ride was not confirmed",     dot: "bg-red-400" },
+  no_drivers_available: { label: "No Driver Found", sublabel: "No driver accepted this trip", dot: "bg-red-400" },
+  disputed:         { label: "Trip Under Review", sublabel: "Live tracking is no longer available", dot: "bg-amber-400" },
+  scheduled:        { label: "Trip Scheduled",  sublabel: "This trip will start later",       dot: "bg-purple-400" },
+  auto_rematching:  { label: "Finding Another Driver", sublabel: "The trip request is still active", dot: "bg-amber-400" },
 };
 
 export default function PublicTrackPage() {
@@ -37,6 +42,7 @@ export default function PublicTrackPage() {
   const [booking, setBooking] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [canRetry, setCanRetry] = useState(false);
 
   const [driverPos, setDriverPos] = useState<[number, number] | null>(null);
   const [pickupPos, setPickupPos] = useState<[number, number] | null>(null);
@@ -45,18 +51,21 @@ export default function PublicTrackPage() {
 
   const fetchPublicTrip = async (silent = false) => {
     try {
-      if (!silent) setLoading(true);
+      if (!silent) { setLoading(true); setCanRetry(false); }
       const res = await fetch(`/api/track/${token}`, { cache: "no-store" });
       if (!res.ok) {
+        const retryable = res.status >= 500 || res.status === 429;
+        if (silent && retryable) return;
         const message = res.status === 410
           ? "This tracking link has expired."
-          : "Trip not found or invalid link";
+          : retryable ? "Tracking is unavailable right now. Try again in a moment." : "Trip not found or invalid link.";
+        setCanRetry(retryable);
         setError(message);
         setBooking(null);
         setDriverPos(null);
         setPickupPos(null);
         setDropPos(null);
-        throw new Error(message);
+        return;
       }
       const data = await res.json();
       if (data.success && data.booking) {
@@ -80,7 +89,7 @@ export default function PublicTrackPage() {
         throw new Error("Invalid tracking payload");
       }
     } catch (err: any) {
-      if (!silent) setError(err.message || "Failed to load tracking data");
+      if (!silent) { setCanRetry(true); setError("Could not load tracking. Check your connection and try again."); }
     } finally {
       if (!silent) setLoading(false);
     }
@@ -126,16 +135,20 @@ export default function PublicTrackPage() {
 
   if (loading || error || !booking) {
     return (
-      <div className="grid min-h-dvh place-items-center bg-[var(--background)] px-4 text-[var(--text-primary)]">
+      <main tabIndex={-1} className="grid min-h-dvh place-items-center bg-[var(--background)] px-4 text-[var(--text-primary)]">
         <div className="w-full max-w-md rounded-[12px] border border-[var(--border-default)] bg-[var(--surface-raised)] p-6 sm:p-8">
           {loading ? <LoaderCircle className="mb-4 animate-spin motion-reduce:animate-none text-[var(--text-secondary)]" aria-hidden="true" /> : <AlertCircle className="mb-4 text-[var(--text-secondary)]" aria-hidden="true" />}
           <h1 className="text-xl font-semibold">{loading ? "Opening trip" : "This trip is unavailable"}</h1>
           <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]" role="status">
             {loading ? "Checking the shared tracking link." : error || "This tracking link may be invalid or expired."}
           </p>
-          {!loading && <Link href="/" className="mt-4 inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">Back to Jaatri</Link>}
+          {!loading && <div className="mt-3 flex flex-wrap gap-3">
+            {canRetry && <button type="button" onClick={() => setError(null)}
+              className="min-h-11 rounded-[8px] bg-[var(--action-bg)] px-4 text-sm font-semibold text-[var(--action-fg)]">Try again</button>}
+            <Link href="/" className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">Back to Jaatri</Link>
+          </div>}
         </div>
-      </div>
+      </main>
     );
   }
 
@@ -143,7 +156,7 @@ export default function PublicTrackPage() {
   const cfg = STATUS_CONFIG[status] || STATUS_CONFIG.requested;
   const hasEnded = TERMINAL_TRACKING_STATUSES.has(String(status).toLowerCase());
   const mapStatus = status === "started" ? "ongoing" : status === "completed" ? "completed" : "arriving";
-  const showMap = pickupPos && dropPos && !hasEnded;
+  const showMap = pickupPos && dropPos && !hasEnded && status !== "scheduled";
 
   return (
     <div className="flex min-h-dvh flex-col bg-[var(--background)] text-[var(--text-primary)]">
@@ -173,7 +186,7 @@ export default function PublicTrackPage() {
             </aside>
           )}
 
-        <section aria-label="Trip map" className="relative isolate aspect-[4/3] w-full overflow-hidden rounded-[13px] border border-[var(--border-default)] bg-[var(--surface-subtle)] lg:aspect-auto lg:h-[min(68dvh,45rem)]">
+        <section aria-label="Trip map" className="order-2 relative isolate aspect-[4/3] w-full lg:order-none overflow-hidden rounded-[13px] border border-[var(--border-default)] bg-[var(--surface-subtle)] lg:aspect-auto lg:h-[min(68dvh,45rem)]">
           {showMap ? (
             <LiveRideMap
               driverLocation={driverPos}
@@ -189,7 +202,7 @@ export default function PublicTrackPage() {
           ) : (
             <div className="flex h-full flex-col items-center justify-center gap-3 p-5 text-center text-sm text-[var(--text-secondary)]">
               <MapPin size={23} aria-hidden="true" />
-              {hasEnded ? "Live tracking has ended for this trip." : "Waiting for map coordinates."}
+              {hasEnded ? "Live tracking has ended for this trip." : status === "scheduled" ? "Live tracking will be available when this trip starts." : "Waiting for map coordinates."}
             </div>
           )}
         </section>

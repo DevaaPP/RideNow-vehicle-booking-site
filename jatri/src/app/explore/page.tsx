@@ -2,7 +2,7 @@
 
 import { AddressSearchCredit } from "@/shared/components/AddressSearchCredit";
 
-import { useState, useEffect, useRef, type FormEvent } from "react";
+import { useState, useEffect, useRef, useTransition, type FormEvent } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -33,7 +33,7 @@ interface ServiceCardItem {
 }
 
 const KAZIRANGA = "Kaziranga National Park, Assam";
-const KAZIRANGA_BOOKING = `/book?drop=${encodeURIComponent(KAZIRANGA)}&dropLat=26.5775&dropLng=93.1711&category=cars&service=outstation`;
+const KAZIRANGA_BOOKING = `/book?drop=${encodeURIComponent(KAZIRANGA)}&dropLat=26.5775&dropLng=93.1711&category=cars&service=outstation&fresh=true`;
 
 const EXPLORE_SERVICES: ServiceCardItem[] = [
   {
@@ -43,7 +43,7 @@ const EXPLORE_SERVICES: ServiceCardItem[] = [
     image: "/vehicle-art/auto.webp",
     vehicleArt: true,
     icon: Car,
-    route: "/book?category=cars",
+    route: "/book?category=cars&fresh=true",
   },
   {
     id: "outstation",
@@ -51,7 +51,7 @@ const EXPLORE_SERVICES: ServiceCardItem[] = [
     subtitle: "Make a day of it beyond the city",
     image: "/explore/explore_outstation.webp?v=photo-1",
     icon: CalendarDays,
-    route: "/book?category=cars&service=outstation",
+    route: "/book?category=cars&service=outstation&fresh=true",
   },
   {
     id: "airport",
@@ -60,7 +60,7 @@ const EXPLORE_SERVICES: ServiceCardItem[] = [
     image: "/explore/explore_airport.webp?v=photo-1",
     icon: Plane,
     route:
-      "/book?drop=Lokpriya+Gopinath+Bordoloi+International+Airport,+Guwahati&dropLat=26.1061&dropLng=91.5859&category=cars",
+      "/book?drop=Lokpriya+Gopinath+Bordoloi+International+Airport,+Guwahati&dropLat=26.1061&dropLng=91.5859&category=cars&fresh=true",
   },
   {
     id: "schedule",
@@ -68,12 +68,12 @@ const EXPLORE_SERVICES: ServiceCardItem[] = [
     subtitle: "Set a pickup for later",
     image: "/explore/explore_schedule.webp?v=photo-1",
     icon: CalendarClock,
-    route: "/book?reserve=true",
+    route: "/book?reserve=true&fresh=true",
   },
   {
     id: "group",
-    title: "Group Booking",
-    subtitle: "Share a plan with your group",
+    title: "Join a group ride",
+    subtitle: "Use an invite code from the trip organiser",
     image: "/vehicle-art/priority.webp",
     vehicleArt: true,
     icon: Users,
@@ -86,7 +86,7 @@ const EXPLORE_SERVICES: ServiceCardItem[] = [
     image: "/vehicle-art/loading.webp",
     vehicleArt: true,
     icon: Package,
-    route: "/book?category=trucks&serviceMode=logistics",
+    route: "/book?category=trucks&serviceMode=logistics&fresh=true",
   },
 ];
 
@@ -100,23 +100,40 @@ export default function ExplorePage() {
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
+  const [activeSuggestion, setActiveSuggestion] = useState(-1);
+  const [searchMessage, setSearchMessage] = useState("");
+  const [locationMessage, setLocationMessage] = useState("");
+  const [isOpening, startOpening] = useTransition();
   const searchContainerRef = useRef<HTMLDivElement>(null);
+  const activeOption = useRef<HTMLLIElement>(null);
+  const dropdownOpen = showDropdown && suggestions.length > 0;
+
+  function closeSuggestions() {
+    setShowDropdown(false);
+    setActiveSuggestion(-1);
+    setIsSearching(false);
+    setSearchMessage("");
+  }
+
+  useEffect(() => {
+    activeOption.current?.scrollIntoView({ block: "nearest" });
+  }, [activeSuggestion]);
 
   // Close suggestions when clicking outside
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (searchContainerRef.current && !searchContainerRef.current.contains(e.target as Node)) {
-        setShowDropdown(false);
+        closeSuggestions();
       }
     };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("pointerdown", handleClickOutside);
+    return () => document.removeEventListener("pointerdown", handleClickOutside);
   }, []);
 
   // Places autocomplete debounced search
   useEffect(() => {
     const trimmed = query.trim();
-    if (trimmed.length < 2) return;
+    if (!showDropdown || trimmed.length < 2) return;
 
     const controller = new AbortController();
     const timer = setTimeout(async () => {
@@ -126,16 +143,17 @@ export default function ExplorePage() {
           `/api/places?action=autocomplete&input=${encodeURIComponent(trimmed)}&country=in`, { signal: controller.signal }
         );
         const data = await res.json();
-        if (data?.predictions && Array.isArray(data.predictions)) {
-          setSuggestions(data.predictions);
-          setShowDropdown(true);
-        } else {
-          setSuggestions([]);
-        }
-      } catch (err) {
+        if (controller.signal.aborted) return;
+        if (!res.ok || !Array.isArray(data?.predictions)) throw new Error();
+        const matches = data.predictions.filter((item: Suggestion) => item?.title || item?.name || item?.description).slice(0, 6);
+        setSuggestions(matches);
+        setSearchMessage(matches.length
+          ? `${matches.length} suggested ${matches.length === 1 ? "destination" : "destinations"}. Use arrow keys to browse.`
+          : "No suggestions found. Try a nearby landmark or continue with your entry.");
+      } catch {
         if (!controller.signal.aborted) {
-          console.warn("Explore search autocomplete error:", err);
           setSuggestions([]);
+          setSearchMessage("Suggestions are unavailable. You can still continue with your entry.");
         }
       } finally {
         if (!controller.signal.aborted) setIsSearching(false);
@@ -143,119 +161,59 @@ export default function ExplorePage() {
     }, 280);
 
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [query]);
+  }, [query, showDropdown]);
 
-  // Handle current GPS location click
-  const handleCurrentLocationClick = () => {
+  function openPlanner(draft: { pickup?: string; pickupLat?: number; pickupLng?: number; drop?: string; dropLat?: number; dropLng?: number }) {
+    if (isOpening) return;
+    const params = new URLSearchParams({ category: "cars", fresh: "true" });
+    for (const [key, value] of Object.entries(draft)) params.set(key, String(value));
+    closeSuggestions();
+    startOpening(() => router.push(`/book?${params.toString()}`));
+  }
+
+  function handleCurrentLocationClick() {
+    if (isLocating || isOpening) return;
+    closeSuggestions();
+    setLocationMessage("");
     if (!navigator.geolocation) {
-      router.push("/book?fresh=true");
+      setLocationMessage("Current location is unavailable. Find rides to enter your pickup manually.");
       return;
     }
 
     setIsLocating(true);
     navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const { latitude, longitude } = pos.coords;
-        try {
-          const res = await fetch(`/api/places?action=reverse&lat=${latitude}&lng=${longitude}`);
-          const data = await res.json();
-          const placeName = data?.name || data?.address || "Current Location";
-
-          const draftData = {
-            pickup: placeName,
-            pickupLat: latitude,
-            pickupLng: longitude,
-            category: "cars",
-          };
-
-          if (typeof window !== "undefined") {
-            try {
-              sessionStorage.setItem("ridenow_booking_draft", JSON.stringify(draftData));
-              localStorage.setItem("ridenow_booking_draft", JSON.stringify(draftData));
-            } catch { /* A private browsing session may not allow storage. */ }
-          }
-
-          router.push(
-            `/book?pickup=${encodeURIComponent(placeName)}&pickupLat=${latitude}&pickupLng=${longitude}&category=cars`
-          );
-        } catch {
-          router.push(`/book?pickupLat=${latitude}&pickupLng=${longitude}&category=cars`);
-        } finally {
-          setIsLocating(false);
-        }
+      ({ coords: { latitude, longitude } }) => {
+        // Coordinates are sufficient to continue, even if reverse geocoding is offline.
+        openPlanner({
+          pickup: "Current location", pickupLat: latitude, pickupLng: longitude,
+          ...(query.trim() ? { drop: query.trim() } : {}),
+        });
+        setIsLocating(false);
       },
       () => {
         setIsLocating(false);
-        router.push("/book?fresh=true");
+        setLocationMessage("We couldn’t access your current location. Find rides to enter your pickup manually.");
       },
-      { enableHighAccuracy: true, timeout: 8000 }
+      { enableHighAccuracy: true, timeout: 8000 },
     );
-  };
+  }
 
-  // Handle selecting a search suggestion
-  const handleSelectSuggestion = (item: Suggestion) => {
+  function handleSelectSuggestion(item: Suggestion) {
     const placeName = item.title || item.name || item.description;
     if (!placeName) return;
-    const draftData: { drop: string; category: string; dropLat?: number; dropLng?: number } = {
+    openPlanner({
       drop: placeName,
-      category: "cars",
-    };
-    if (typeof item.lat === "number" && typeof item.lng === "number") {
-      draftData.dropLat = item.lat;
-      draftData.dropLng = item.lng;
-    }
-    if (typeof window !== "undefined") {
-      try {
-        sessionStorage.setItem("ridenow_booking_draft", JSON.stringify(draftData));
-        localStorage.setItem("ridenow_booking_draft", JSON.stringify(draftData));
-      } catch { /* A private browsing session may not allow storage. */ }
-    }
-    const params = new URLSearchParams();
-    params.set("drop", placeName);
-    if (typeof item.lat === "number" && typeof item.lng === "number") {
-      params.set("dropLat", String(item.lat));
-      params.set("dropLng", String(item.lng));
-    }
-    params.set("category", "cars");
-    setShowDropdown(false);
-    router.push(`/book?${params.toString()}`);
-  };
+      ...(typeof item.lat === "number" && typeof item.lng === "number"
+        ? { dropLat: item.lat, dropLng: item.lng }
+        : {}),
+    });
+  }
 
-  // Submit search query
-  const handleSearchSubmit = (e: FormEvent<HTMLFormElement>) => {
+  function handleSearchSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!query.trim()) {
-      router.push("/book?fresh=true");
-      return;
-    }
-    const draftData = {
-      drop: query.trim(),
-      category: "cars",
-    };
-    if (typeof window !== "undefined") {
-      try {
-        sessionStorage.setItem("ridenow_booking_draft", JSON.stringify(draftData));
-        localStorage.setItem("ridenow_booking_draft", JSON.stringify(draftData));
-      } catch { /* A private browsing session may not allow storage. */ }
-    }
-    router.push(`/book?drop=${encodeURIComponent(query.trim())}&category=cars`);
-  };
-
-  const saveGetawayDraft = () => {
-    const draftData = {
-      drop: KAZIRANGA,
-      dropLat: 26.5775,
-      dropLng: 93.1711,
-      category: "cars",
-      service: "outstation",
-    };
-    if (typeof window !== "undefined") {
-      try {
-        sessionStorage.setItem("ridenow_booking_draft", JSON.stringify(draftData));
-        localStorage.setItem("ridenow_booking_draft", JSON.stringify(draftData));
-      } catch { /* A private browsing session may not allow storage. */ }
-    }
-  };
+    if (isLocating) return;
+    openPlanner(query.trim() ? { drop: query.trim() } : {});
+  }
 
   return (
     <PublicPage>
@@ -264,45 +222,78 @@ export default function ExplorePage() {
       </PublicHeading>
 
       <div className={styles.serviceSearch} ref={searchContainerRef} onBlur={(event) => {
-        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setShowDropdown(false);
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) closeSuggestions();
       }}>
-        <label className={styles.searchLabel} htmlFor="explore-destination">Plan a ride</label>
+        <label className={styles.searchLabel} htmlFor="explore-destination">Destination</label>
         <form onSubmit={handleSearchSubmit} className={styles.searchForm} role="search" aria-label="Find a destination">
           <Search size={20} aria-hidden="true" />
           <input
             id="explore-destination"
-            type="search"
             value={query}
-            aria-controls={showDropdown && suggestions.length ? "explore-suggestions" : undefined}
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={dropdownOpen}
+            aria-controls={dropdownOpen ? "explore-suggestions" : undefined}
+            aria-activedescendant={dropdownOpen && activeSuggestion >= 0 ? `explore-option-${activeSuggestion}` : undefined}
             onChange={(e) => {
-              setQuery(e.target.value);
+              const value = e.target.value;
+              setLocationMessage("");
+              setQuery(value);
               setSuggestions([]);
-              setIsSearching(false);
-              setShowDropdown(false);
+              setActiveSuggestion(-1);
+              setSearchMessage("");
+              setIsSearching(value.trim().length >= 2);
+              setShowDropdown(value.trim().length >= 2);
             }}
-            onFocus={() => { if (suggestions.length > 0) setShowDropdown(true); }}
-            onKeyDown={(e) => { if (e.key === "Escape") setShowDropdown(false); }}
-            placeholder="Search a destination"
+            onFocus={() => {
+              if (query.trim().length >= 2 && !isLocating) setShowDropdown(true);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && showDropdown) {
+                e.preventDefault();
+                closeSuggestions();
+              }
+              if (!dropdownOpen) return;
+              if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                e.preventDefault();
+                setActiveSuggestion((previous) => e.key === "ArrowDown"
+                  ? (previous + 1) % suggestions.length
+                  : (previous <= 0 ? suggestions.length - 1 : previous - 1));
+              } else if (e.key === "Enter" && activeSuggestion >= 0) {
+                e.preventDefault();
+                handleSelectSuggestion(suggestions[activeSuggestion]);
+              }
+            }}
+            placeholder="Enter a destination"
             autoComplete="off"
+            readOnly={isLocating || isOpening}
           />
-          <button type="button" className={styles.iconButton} onClick={handleCurrentLocationClick} disabled={isLocating} aria-label="Use current location" title="Use current location">
-            {isLocating ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <LocateFixed size={18} aria-hidden="true" />}
+          <button type="button" className={styles.iconButton} onClick={handleCurrentLocationClick} aria-disabled={isLocating || isOpening} aria-label="Use current location as pickup" title="Use current location as pickup">
+            {isLocating ? <Loader2 size={18} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <LocateFixed size={18} aria-hidden="true" />}
           </button>
-          <button type="submit" className={styles.action}>Find rides</button>
+          <button type="submit" className={styles.action} aria-disabled={isLocating || isOpening}>{isOpening ? "Opening trip planner…" : "Find rides"}</button>
         </form>
-        <span className="sr-only" role="status">{isSearching ? "Searching destinations" : ""}</span>
-        {showDropdown && suggestions.length > 0 && (
+        <p className={styles.searchFeedback} role="status">
+          {isOpening ? "Opening the trip planner." : isLocating ? "Finding your current location…" : locationMessage || (isSearching ? "Looking for destinations…" : searchMessage)}
+        </p>
+        {dropdownOpen && (
           <div className={styles.searchList}>
-            <ul id="explore-suggestions" aria-label="Suggested destinations">
+            <ul id="explore-suggestions" role="listbox" aria-label="Suggested destinations">
               {suggestions.map((item, idx) => (
-                <li key={item.place_id || idx}>
-                  <button type="button" onClick={() => handleSelectSuggestion(item)}>
-                    <MapPin size={17} aria-hidden="true" />
-                    <span>
-                      <strong>{item.title || item.name || item.description}</strong>
-                      {item.subtitle ? <small>{item.subtitle}</small> : null}
-                    </span>
-                  </button>
+                <li
+                  ref={idx === activeSuggestion ? activeOption : undefined}
+                  id={`explore-option-${idx}`}
+                  key={item.place_id || idx}
+                  role="option"
+                  aria-selected={idx === activeSuggestion}
+                  onPointerDown={(event) => { if (event.pointerType === "mouse") event.preventDefault(); }}
+                  onClick={() => handleSelectSuggestion(item)}
+                >
+                  <MapPin size={17} aria-hidden="true" />
+                  <span>
+                    <strong>{item.title || item.name || item.description}</strong>
+                    {item.subtitle ? <small>{item.subtitle}</small> : null}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -330,7 +321,7 @@ export default function ExplorePage() {
         ))}
       </section>
 
-      <Link href={KAZIRANGA_BOOKING} className={styles.getaway} onClick={saveGetawayDraft}>
+      <Link href={KAZIRANGA_BOOKING} className={styles.getaway}>
         <div className={styles.getawayImage}>
           <Image src="/explore/explore_weekend_getaways.webp?v=photo-1" alt="" fill sizes="(max-width: 669px) 95vw, 55vw" />
         </div>

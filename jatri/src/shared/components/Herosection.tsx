@@ -31,6 +31,7 @@ export default function LandingBooking() {
   const [loading, setLoading] = useState(false);
   const [locating, setLocating] = useState(false);
   const [status, setStatus] = useState("");
+  const [lookupMessage, setLookupMessage] = useState("");
   const selection = useRef({ pickup: 0, drop: 0 });
   const form = useRef<HTMLFormElement>(null);
   const id = useId();
@@ -55,21 +56,28 @@ export default function LandingBooking() {
         });
         const data = await response.json();
         if (!controller.signal.aborted) {
-          setItems(response.ok && Array.isArray(data.predictions) ? data.predictions.filter((p: Place) => placeTitle(p)) : []);
+          if (!response.ok || !Array.isArray(data.predictions)) throw new Error();
+          const results = data.predictions.filter((p: Place) => p && placeTitle(p)).slice(0, 6);
+          setItems(results);
+          setLookupMessage(results.length ? "" : t("landing.noPlaces", "No suggestions found. You can still continue with the address you entered."));
         }
       } catch {
-        if (!controller.signal.aborted) setItems([]);
+        if (!controller.signal.aborted) {
+          setItems([]);
+          setLookupMessage(t("landing.placesUnavailable", "Suggestions are unavailable. You can still continue with the address you entered."));
+        }
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
     }, 240);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [active, query]);
+  }, [active, query, t]);
 
-  function activate(field: Field | null) {
+  function activate(field: Field | null, initialQuery = "") {
     setItems([]);
     setHighlight(-1);
-    setLoading(false);
+    setLoading(Boolean(field && initialQuery.trim().length >= 2));
+    setLookupMessage("");
     setActive(field);
   }
 
@@ -97,7 +105,8 @@ export default function LandingBooking() {
   }
 
   function keyboard(event: KeyboardEvent<HTMLInputElement>, field: Field) {
-    if (event.key === "Escape") {
+    if (event.key === "Escape" && active === field) {
+      event.preventDefault();
       activate(null);
       return;
     }
@@ -112,6 +121,7 @@ export default function LandingBooking() {
   }
 
   function locate() {
+    if (locating || openingPlanner) return;
     if (!navigator.geolocation) {
       setStatus(t("landing.locationUnavailable", "Current location is unavailable. Enter a pickup point instead."));
       return;
@@ -143,7 +153,7 @@ export default function LandingBooking() {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (openingPlanner) return;
+    if (openingPlanner || locating) return;
     const category = mode === "cargo" ? "trucks" : "cars";
     const params = new URLSearchParams({ category });
     const draft: Record<string, string | number | boolean> = {
@@ -188,23 +198,32 @@ export default function LandingBooking() {
                 aria-controls={visible ? `${id}-${field}-results` : undefined}
                 aria-activedescendant={visible && highlight >= 0 ? `${id}-${field}-option-${highlight}` : undefined}
                 placeholder={field === "pickup" ? t("landing.pickupPlaceholder", "Enter pickup point") : t("landing.dropPlaceholder", "Where to?")}
-                onFocus={() => { if (active !== field) activate(field); }}
-                onChange={(e) => { ++selection.current[field]; setStop(field, { text: e.target.value }); activate(field); }}
+                onFocus={() => { if (active !== field) activate(field, stops[field].text); }}
+                onChange={(e) => {
+                  ++selection.current[field];
+                  const value = e.target.value;
+                  const queryChanged = value.trim() !== stops[field].text.trim() || active !== field;
+                  setStop(field, { text: value });
+                  if (queryChanged) activate(field, value);
+                  if (field === "pickup") setStatus("");
+                }}
                 onKeyDown={(e) => keyboard(e, field)} />
               {field === "pickup" && (
-                <button type="button" className={styles.locate} onClick={locate} disabled={locating}
+                <button type="button" className={styles.locate} onClick={locate} aria-disabled={locating || openingPlanner}
                   aria-label={t("landing.locate", "Use current location")} title={t("landing.locate", "Use current location")}>
                   {locating ? <LoaderCircle className="animate-spin" size={17} aria-hidden /> : <Crosshair size={18} aria-hidden />}
                 </button>
               )}
-              {active === field && loading && !visible && <p className={styles.fieldStatus} role="status">{t("landing.searching", "Looking up places…")}</p>}
+              <p className={styles.fieldStatus} role="status">{active === field && (loading
+                ? t("landing.searching", "Looking up places…")
+                : lookupMessage)}</p>
               {visible && (
                 <div className={styles.suggestions}>
-                  <ul role="listbox" id={`${id}-${field}-results`}>
+                  <ul role="listbox" id={`${id}-${field}-results`} aria-label={field === "pickup" ? t("landing.pickupSuggestions", "Pickup suggestions") : t("landing.destinationSuggestions", "Destination suggestions")}>
                     {items.map((item, index) => (
                       <li role="option" aria-selected={highlight === index} id={`${id}-${field}-option-${index}`}
                         key={item.place_id || `${placeTitle(item)}-${index}`}
-                        onPointerDown={(event) => event.preventDefault()} onClick={() => void choose(item, field)}>
+                        onPointerDown={(event) => { if (event.pointerType === "mouse") event.preventDefault(); }} onClick={() => void choose(item, field)}>
                         <MapPin size={16} aria-hidden /><span><strong>{placeTitle(item)}</strong>{item.subtitle && <small>{item.subtitle}</small>}</span>
                       </li>
                     ))}
@@ -216,9 +235,9 @@ export default function LandingBooking() {
           );
         })}
       </div>
-      {status && <p className={styles.bookingStatus} role="status">{status}</p>}
+      <p className={styles.bookingStatus} role="status">{locating ? t("landing.findingLocation", "Finding your current location…") : status}</p>
       <div className={styles.bookingActions}>
-        <button type="submit" disabled={openingPlanner} aria-busy={openingPlanner} className={styles.primaryButton}>
+        <button type="submit" disabled={openingPlanner || locating} aria-busy={openingPlanner} className={styles.primaryButton}>
           {openingPlanner ? t("landing.openingPlanner", "Opening trip planner…") : mode === "cargo" ? t("landing.findCargo", "Find a vehicle") : t("landing.findRide", "Find a ride")} <ArrowRight size={19} aria-hidden />
         </button>
         <button type="button" className={styles.reserveButton} aria-pressed={reserve} onClick={() => setReserve((value) => !value)}>

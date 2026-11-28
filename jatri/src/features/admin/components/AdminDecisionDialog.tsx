@@ -4,12 +4,14 @@ import { useEffect, useId, useRef, type ReactNode } from "react";
 import styles from "./admin-ui.module.css";
 
 export default function AdminDecisionDialog({
-  open, title, children, loading, confirmLabel, destructive, confirmDisabled, onClose, onConfirm,
+  open, title, description, children, loading, error, confirmLabel, destructive, confirmDisabled, onClose, onConfirm,
 }: {
   open: boolean;
   title: string;
+  description?: string;
   children?: ReactNode;
   loading?: boolean;
+  error?: string;
   confirmLabel: string;
   destructive?: boolean;
   confirmDisabled?: boolean;
@@ -26,10 +28,13 @@ export default function AdminDecisionDialog({
   }, [open]);
 
   return (
-    <dialog ref={dialog} aria-labelledby={labelId} className={`${styles.dialog} ${styles.nativeDialog}`}
+    <dialog ref={dialog} aria-labelledby={labelId} aria-describedby={description ? `${labelId}-description` : undefined} className={`${styles.dialog} ${styles.nativeDialog}`}
       onCancel={(event) => { event.preventDefault(); if (!loading) onClose(); }}>
       <h2 id={labelId}>{title}</h2>
+      {description && <p id={`${labelId}-description`} className={styles.secondary}>{description}</p>}
       {children}
+      <p className={error ? styles.dialogFeedback : "sr-only"} role="alert">{error}</p>
+      <span className="sr-only" role="status">{loading ? "Saving the decision…" : ""}</span>
       <div className={styles.dialogButtons}>
         <button autoFocus type="button" className={styles.button} disabled={loading} onClick={onClose}>Cancel</button>
         <button type="button" className={destructive ? styles.danger : styles.primary} disabled={loading || confirmDisabled} onClick={onConfirm}>

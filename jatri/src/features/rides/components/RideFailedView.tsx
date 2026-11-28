@@ -22,7 +22,7 @@ export default function RideFailedView({
   const isNoDriver = status === "no_drivers_available" || status === "rejected";
 
   return (
-    <motion.div
+    <motion.main tabIndex={-1}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.5 }}
@@ -68,7 +68,7 @@ export default function RideFailedView({
           <div className="bg-[var(--surface-raised)] border border-[var(--border-default)] rounded-[14px] p-4 mb-6 text-left space-y-2.5">
             <div className="flex items-center justify-between text-xs">
               <span className="text-[var(--text-secondary)] font-semibold">Reason</span>
-              <span className="text-[var(--text-primary)] font-bold max-w-[200px] truncate text-right">
+              <span className="text-[var(--text-primary)] font-bold max-w-[200px] break-words text-right">
                 {booking.cancellationReason || "Cancelled by passenger"}
               </span>
             </div>
@@ -102,7 +102,7 @@ export default function RideFailedView({
             </div>
             <div className="flex-1 min-w-0">
               <p className="text-[10px] font-bold text-[var(--text-secondary)] uppercase tracking-wider mb-0.5">Pickup</p>
-              <p className="text-xs text-[var(--text-primary)] leading-snug line-clamp-1">{booking.pickupAddress || "—"}</p>
+              <p className="text-xs text-[var(--text-primary)] leading-snug break-words">{booking.pickupAddress || "—"}</p>
             </div>
           </div>
 
@@ -112,19 +112,19 @@ export default function RideFailedView({
             </div>
             <div className="flex-1 min-w-0">
               <p className="text-[10px] font-bold text-[var(--text-secondary)] uppercase tracking-wider mb-0.5">Drop</p>
-              <p className="text-xs text-[var(--text-primary)] leading-snug line-clamp-1">{booking.dropAddress || "—"}</p>
+              <p className="text-xs text-[var(--text-primary)] leading-snug break-words">{booking.dropAddress || "—"}</p>
             </div>
           </div>
         </div>
 
         <button
           type="button"
-          onClick={() => router.push("/")}
+          onClick={() => router.push("/book")}
           className="w-full bg-[#142238] hover:bg-[#101c2f] dark:bg-[#365671] dark:hover:bg-[#406780] text-white font-bold py-3.5 rounded-[8px] text-xs transition-colors cursor-pointer"
         >
           Book Another Ride
         </button>
       </motion.div>
-    </motion.div>
+    </motion.main>
   );
 }

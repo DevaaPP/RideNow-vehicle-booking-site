@@ -878,7 +878,7 @@ export default function SettingsPage() {
                   {deleteError && (
                     <div className="mb-3 p-3 rounded-[8px] bg-rose-50 dark:bg-rose-950/40 border border-rose-200 text-rose-700 text-xs flex items-start gap-2">
                       <AlertCircle size={15} className="shrink-0 mt-0.5" />
-                      <span>{deleteError}</span>
+                      <span role="alert">{deleteError}</span>
                     </div>
                   )}
 

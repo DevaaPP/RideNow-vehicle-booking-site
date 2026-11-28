@@ -109,7 +109,7 @@ try {
   page.on("pageerror", (error) => console.error("Fixture browser:", error.message));
   await page.goto(origin + "/checkout?" + new URLSearchParams(query));
   const request = page.getByRole("button", { name: /^Request .*₹/ });
-  const searching = page.getByRole("heading", { name: /Connecting to Nearby/ });
+  const searching = page.getByRole("heading", { name: "Looking for a driver" });
   try {
     await waitFor(() => Boolean(finishRestore), "initial recovery was not requested");
   } catch (error) {

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import axios from "axios";
 import { useParams, useRouter } from "next/navigation";
-import { ReviewIntro } from "@/features/admin/components/AdminChrome";
+import { ReviewIntro, recordAdminReviewOutcome } from "@/features/admin/components/AdminChrome";
 import AdminDecisionDialog from "@/features/admin/components/AdminDecisionDialog";
 import ui from "@/features/admin/components/admin-ui.module.css";
 import {
@@ -22,6 +22,8 @@ export default function AdminVehicleReviewPage() {
 
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [attempt, setAttempt] = useState(0);
+  const [decisionError, setDecisionError] = useState("");
 
   const [showApprove, setShowApprove] = useState(false);
   const [showReject, setShowReject] = useState(false);
@@ -46,48 +48,32 @@ export default function AdminVehicleReviewPage() {
   }, []);
 
   useEffect(() => {
-    async function load() {
-      try {
-        const res = await axios.get(`/api/admin/vehicles/${id}`);
-        setData(res.data.vehicle);
-      } catch (err) {
-        console.error(err);
-      } finally {
-        setLoading(false);
-      }
-    }
-    load();
-  }, [id]);
+    const controller = new AbortController();
+    axios.get(`/api/admin/vehicles/${id}`, { signal: controller.signal })
+      .then((response) => { if (!controller.signal.aborted) setData(response.data.vehicle); })
+      .catch(() => { if (!controller.signal.aborted) setData(null); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [id, attempt]);
 
   /* ================= ACTIONS ================= */
 
-  const approve = async () => {
+  const decideVehicle = async (action: "approve" | "reject") => {
+    if (actionLoading || (action === "reject" && !rejectReason.trim())) return;
+    setActionLoading(true);
+    setDecisionError("");
     try {
-      setActionLoading(true);
-      await axios.post(`/api/admin/vehicles/${id}/approve`);
-      router.push("/admin/dashboard");
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setActionLoading(false);
+      await axios.post(`/api/admin/vehicles/${id}/${action}`, action === "reject" ? { reason: rejectReason } : undefined);
+      recordAdminReviewOutcome(action === "approve" ? "vehicle-approved" : "vehicle-rejected");
       setShowApprove(false);
-    }
-  };
-
-  const reject = async () => {
-    if (!rejectReason.trim()) return;
-
-    try {
-      setActionLoading(true);
-      await axios.post(`/api/admin/vehicles/${id}/reject`, {
-        reason: rejectReason,
-      });
+      setShowReject(false);
       router.push("/admin/dashboard");
-    } catch (err) {
-      console.error(err);
+    } catch (error) {
+      setDecisionError(axios.isAxiosError(error)
+        ? error.response?.data?.message || "Couldn’t save the vehicle decision. Try again."
+        : error instanceof Error ? error.message : "Couldn’t save the vehicle decision. Try again.");
     } finally {
       setActionLoading(false);
-      setShowReject(false);
     }
   };
 
@@ -101,7 +87,10 @@ export default function AdminVehicleReviewPage() {
   if (!data) return (
     <main id="admin-content" tabIndex={-1} className={ui.content}>
       <ReviewIntro eyebrow="Vehicle review" title="Review unavailable" />
-      <p className={ui.secondary} role="alert">This vehicle record couldn’t be loaded.</p>
+      <div className={ui.actionRow}>
+        <p className={ui.secondary} role="alert">This vehicle record couldn’t be loaded.</p>
+        <button type="button" className={ui.button} onClick={() => { setLoading(true); setAttempt((n) => n + 1); }}>Retry loading review</button>
+      </div>
     </main>
   );
 
@@ -132,7 +121,7 @@ export default function AdminVehicleReviewPage() {
           {data.imageUrl ? (
             <img
               src={data.imageUrl}
-              alt="Vehicle"
+              alt={`Submitted vehicle photo: ${data.model || data.type || "model unavailable"}`}
               className="w-full"
             />
           ) : (
@@ -172,14 +161,14 @@ export default function AdminVehicleReviewPage() {
 
               <div className="flex gap-2.5 sm:gap-4">
                 <button
-                  onClick={() => setShowApprove(true)}
+                  onClick={() => { setDecisionError(""); setShowApprove(true); }}
                   className={`flex-1 ${ui.primary}`}
                 >
                   Approve
                 </button>
 
                 <button
-                  onClick={() => setShowReject(true)}
+                  onClick={() => { setDecisionError(""); setShowReject(true); }}
                   className={`flex-1 ${ui.button}`}
                 >
                   Reject
@@ -195,8 +184,9 @@ export default function AdminVehicleReviewPage() {
         open={showApprove}
         title="Approve this vehicle?"
         loading={actionLoading}
+        error={decisionError}
         onClose={() => setShowApprove(false)}
-        onConfirm={approve}
+        onConfirm={() => void decideVehicle("approve")}
       />
 
       {/* REJECT MODAL */}
@@ -205,8 +195,9 @@ export default function AdminVehicleReviewPage() {
         reason={rejectReason}
         setReason={setRejectReason}
         loading={actionLoading}
+        error={decisionError}
         onClose={() => setShowReject(false)}
-        onConfirm={reject}
+        onConfirm={() => void decideVehicle("reject")}
       />
     </main>
   );
@@ -233,22 +224,22 @@ function StatusBadge({ status }: { status?: string }) {
   return <span className={ui.statusDetail} data-tone={tone}><Icon size={14} aria-hidden="true" /><span className="capitalize">{tone}</span></span>;
 }
 
-function ConfirmModal({ open, title, loading, onClose, onConfirm }: {
-  open: boolean; title: string; loading: boolean; onClose: () => void; onConfirm: () => void;
+function ConfirmModal({ open, title, loading, error, onClose, onConfirm }: {
+  open: boolean; title: string; loading: boolean; error: string; onClose: () => void; onConfirm: () => void;
 }) {
-  return <AdminDecisionDialog open={open} title={title} confirmLabel="Approve" loading={loading} onClose={onClose} onConfirm={onConfirm} />;
+  return <AdminDecisionDialog open={open} title={title} confirmLabel="Approve" loading={loading} error={error} onClose={onClose} onConfirm={onConfirm} />;
 }
 
-function RejectModal({ open, reason, setReason, loading, onClose, onConfirm }: {
-  open: boolean; reason: string; setReason: (reason: string) => void; loading: boolean;
+function RejectModal({ open, reason, setReason, loading, error, onClose, onConfirm }: {
+  open: boolean; reason: string; setReason: (reason: string) => void; loading: boolean; error: string;
   onClose: () => void; onConfirm: () => void;
 }) {
   return (
-    <AdminDecisionDialog open={open} title="Reject vehicle" confirmLabel="Reject" loading={loading} destructive
+    <AdminDecisionDialog open={open} title="Reject vehicle" confirmLabel="Reject" loading={loading} error={error} destructive
       confirmDisabled={!reason.trim()} onClose={onClose} onConfirm={onConfirm}>
       <label className={ui.secondary}>
         Rejection reason
-        <textarea value={reason} onChange={(e) => setReason(e.currentTarget.value)} className={ui.field} rows={3} />
+        <textarea value={reason} onChange={(e) => setReason(e.currentTarget.value)} className={ui.field} rows={3} required />
       </label>
     </AdminDecisionDialog>
   );

@@ -16,7 +16,7 @@ import {
 import { HomeIcon } from "@/shared/components/icons/AppIcons";
 import Link from "next/link";
 import { getSocket, joinBookingRoom, leaveBookingRoom } from "@/lib/socket";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { IUser } from "@/models/user.model";
 import { IVehicle } from "@/models/vehicle.model";
@@ -128,6 +128,7 @@ function extractCoords(val: any): [number, number] | null {
 export default function DriverRidePage() {
 
   const [booking,       setBooking]       = useState<IBooking | null>(null);
+  const [loadError, setLoadError] = useState(false);
   const [fetchDone,     setFetchDone]     = useState(false);
   const [driverPos,     setDriverPos]     = useState<[number, number] | null>(null);
   const [pickupPos,     setPickupPos]     = useState<[number, number] | null>(null);
@@ -288,8 +289,9 @@ export default function DriverRidePage() {
       cache: "no-store",
       headers: { "Cache-Control": "no-cache", Pragma: "no-cache" },
     })
-      .then(r => r.ok ? r.json() : null)
+      .then(r => { if (!r.ok) throw new Error("Ride unavailable"); return r.json(); })
       .then(data => {
+        setLoadError(false);
         if (data && data._id) {
           setBooking(data);
           const p = extractCoords(data.pickupLocation);
@@ -309,7 +311,7 @@ export default function DriverRidePage() {
           }
         }
       })
-      .catch(err => console.error("Fetch error:", err))
+      .catch(() => setLoadError(true))
       .finally(() => setFetchDone(true));
   };
 
@@ -458,11 +460,12 @@ export default function DriverRidePage() {
 
   /* ── OTP HANDLERS ── */
   const sendPickupOtp = async () => {
-    if (!booking?._id) return;
-    await fetch("/api/partner/bookings/send-pickup-otp", {
+    if (!booking?._id) return false;
+    const response = await fetch("/api/partner/bookings/send-pickup-otp", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ bookingId: booking._id }),
-    }).catch(console.error);
+    }).catch(() => null);
+    return Boolean(response?.ok);
   };
 
   const handleVerifyOtp = async () => {
@@ -489,11 +492,12 @@ export default function DriverRidePage() {
   };
 
   const sendDropOtp = async () => {
-    if (!booking?._id) return;
-    await fetch("/api/partner/bookings/send-drop-otp", {
+    if (!booking?._id) return false;
+    const response = await fetch("/api/partner/bookings/send-drop-otp", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ bookingId: booking._id }),
-    }).catch(console.error);
+    }).catch(() => null);
+    return Boolean(response?.ok);
   };
 
   const handleVerifyDropOtp = async () => {
@@ -604,17 +608,26 @@ export default function DriverRidePage() {
 
   /* Loading */
   if (!fetchDone) return (
-    <div className="h-dvh w-full bg-[var(--background)] flex items-center justify-center transition-colors">
+    <main className="h-dvh w-full bg-[var(--background)] flex items-center justify-center transition-colors">
       <div className="flex flex-col items-center gap-4">
         <div className="w-12 h-12 rounded-full border-2 border-[var(--midnight)]/20 border-t-[var(--midnight)] dark:border-white/20 dark:border-t-[var(--ice)] animate-spin" />
-        <p className="text-[var(--text-secondary)] text-xs font-semibold">Loading ride…</p>
+        <p className="text-[var(--text-secondary)] text-xs font-semibold" role="status">Loading ride…</p>
       </div>
-    </div>
+    </main>
+  );
+
+  if (!booking && loadError) return (
+    <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-[var(--background)] p-6 text-center text-[var(--text-primary)]">
+      <h1 className="text-2xl font-semibold">Couldn’t check your active ride</h1>
+      <p role="alert" className="text-sm text-[var(--text-secondary)]">Check your connection and try again.</p>
+      <button type="button" onClick={() => { setFetchDone(false); void fetchBookingDetails(); }}
+        className="min-h-11 rounded-lg bg-[var(--action-bg)] px-4 text-sm font-semibold text-[var(--action-fg)]">Retry</button>
+    </main>
   );
 
   /* No active booking */
   if (!booking) return (
-    <div className="min-h-[100dvh] w-full bg-[var(--background)] flex flex-col items-center justify-center px-6 transition-colors pb-[max(24px,env(safe-area-inset-bottom))]">
+    <main className="min-h-[100dvh] w-full bg-[var(--background)] flex flex-col items-center justify-center px-6 transition-colors pb-[max(24px,env(safe-area-inset-bottom))]">
       <motion.div
         initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
         transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
@@ -639,7 +652,7 @@ export default function DriverRidePage() {
           Back to dashboard
         </motion.button>
       </motion.div>
-    </div>
+    </main>
   );
 
   const status    = (booking?.status ?? "confirmed") as BookingStatus;
@@ -656,14 +669,17 @@ export default function DriverRidePage() {
     return <FailedScreen booking={booking} status={status} cfg={cfg} />;
   }
 
-  /* No booking found after fetch */
-  if (!booking || !pickupPos || !dropPos) return (
-    <div className="h-dvh w-full bg-[var(--background)] flex items-center justify-center transition-colors">
-      <div className="flex flex-col items-center gap-4">
-        <div className="w-12 h-12 rounded-full border-2 border-[var(--midnight)]/20 border-t-[var(--midnight)] dark:border-white/20 dark:border-t-[var(--ice)] animate-spin" />
-        <p className="text-[var(--text-secondary)] text-xs font-semibold">Loading ride…</p>
-      </div>
-    </div>
+  if (!pickupPos || !dropPos) return (
+    <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-[var(--background)] p-6 text-center text-[var(--text-primary)]">
+      <h1 className="text-2xl font-semibold">Ride map unavailable</h1>
+      <p role="alert" className="max-w-sm text-sm text-[var(--text-secondary)]">We found your ride, but couldn’t load both locations. Try again to refresh the route.</p>
+      <dl className="max-w-sm space-y-1 text-sm">
+        <dt className="font-semibold">Pickup</dt><dd className="break-words">{booking.pickupAddress || "Not available"}</dd>
+        <dt className="font-semibold">Drop-off</dt><dd className="break-words">{booking.dropAddress || "Not available"}</dd>
+      </dl>
+      <button type="button" onClick={() => { setFetchDone(false); void fetchBookingDetails(); }}
+        className="min-h-11 rounded-lg bg-[var(--action-bg)] px-4 text-sm font-semibold text-[var(--action-fg)]">Retry</button>
+    </main>
   );
 
   const isActive        = ["confirmed", "started"].includes(status);
@@ -698,8 +714,10 @@ export default function DriverRidePage() {
   };
 
   return (
-    <div className="h-dvh w-full bg-[var(--background)] flex flex-col lg:flex-row overflow-hidden transition-colors">
+    <main className="h-dvh w-full bg-[var(--background)] flex flex-col lg:flex-row overflow-hidden transition-colors">
 
+      <h1 className="sr-only lg:hidden">Active ride</h1>
+      <p role="status" className="sr-only">{cfg.label}{!isSocketConnected ? ". Reconnecting to live updates." : ""}</p>
       {/* MAP */}
       <div className="relative flex-1 h-full z-0">
         <LiveRideMap
@@ -983,36 +1001,36 @@ export default function DriverRidePage() {
 
                 {/* Driver Reasons */}
                 <div>
-                  <p className="text-xs font-bold text-[var(--text-primary)] mb-2">Select cancellation reason:</p>
-                  <div className="space-y-1.5">
+                  <fieldset className="space-y-1.5">
+                    <legend className="mb-2 text-xs font-bold text-[var(--text-primary)]">Cancellation reason</legend>
                     {DRIVER_CANCELLATION_REASONS.map((r) => {
                       const isSelected = selectedDriverReason === r;
                       return (
-                        <button
+                        <label
                           key={r}
-                          type="button"
-                          onClick={() => setSelectedDriverReason(r)}
-                          className={`w-full text-left px-3.5 py-3 min-h-[44px] rounded-[8px] text-xs transition-all flex items-center justify-between border cursor-pointer ${
+                          className={`has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--focus-ring)] w-full text-left px-3.5 py-3 min-h-[44px] rounded-[8px] text-xs transition-all flex items-center justify-between border cursor-pointer ${
                             isSelected
                               ? "bg-[var(--midnight)] dark:bg-[#263b56] text-[var(--ice)] border-[var(--midnight)] dark:border-[#263b56] font-semibold"
                               : "bg-[var(--surface-subtle)] hover:bg-[#e4eeeb] dark:hover:bg-[#2b4160] text-[var(--text-primary)] border-[var(--border-default)]"
                           }`}
                         >
+                          <input type="radio" name="driver-cancel-reason" checked={isSelected} onChange={() => setSelectedDriverReason(r)} className="sr-only" />
                           <span>{r}</span>
-                          <span
+                          <span aria-hidden="true"
                             className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center flex-shrink-0 ml-2 ${
                               isSelected ? "border-white bg-white" : "border-[var(--border-default)] bg-[var(--surface-raised)]"
                             }`}
                           >
                             {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-[var(--midnight)] dark:bg-[#263b56]" />}
                           </span>
-                        </button>
+                        </label>
                       );
                     })}
-                  </div>
+                  </fieldset>
 
                   {selectedDriverReason === "Other operational reason" && (
                     <textarea
+                      aria-label="Other cancellation reason"
                       value={customDriverNote}
                       onChange={(e) => setCustomDriverNote(e.target.value)}
                       placeholder="Please specify operational reason..."
@@ -1072,7 +1090,7 @@ export default function DriverRidePage() {
                 </div>
                 <div className="space-y-1">
                   <h3 className="text-base font-bold text-[var(--text-primary)]">Error</h3>
-                  <p className="text-[var(--text-secondary)] text-xs font-medium leading-relaxed">
+                  <p role="alert" className="text-[var(--text-secondary)] text-xs font-medium leading-relaxed">
                     {showCancelError}
                   </p>
                 </div>
@@ -1194,7 +1212,7 @@ export default function DriverRidePage() {
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
+    </main>
   );
 }
 
@@ -1212,6 +1230,24 @@ function ActionBar({
   setDropOtpMode, setDropOtp, setDropOtpError, handleVerifyDropOtp, sendDropOtp,
   onAcceptRide, onDeclineRide, actionPending,
 }: any) {
+  const pinField = useId();
+  const [sendingPin, setSendingPin] = useState(false);
+  const [pinNotice, setPinNotice] = useState("");
+
+  const openPin = async (stage: "pickup" | "drop") => {
+    if (sendingPin) return;
+    setSendingPin(true);
+    setPinNotice("");
+    try {
+      // A rider may already have the PIN. Keep code entry available if the request fails.
+      const accepted = await (stage === "pickup" ? sendPickupOtp() : sendDropOtp());
+      if (!accepted) setPinNotice("Couldn’t request the PIN. If the rider already has it, you can enter it below. Otherwise cancel and try again.");
+      (stage === "pickup" ? setOtpMode : setDropOtpMode)(true);
+    } finally {
+      setSendingPin(false);
+    }
+  };
+
   if (status === "requested") {
     return (
       <div className="flex-shrink-0 border-t border-[var(--border-default)] bg-[var(--surface-raised)] px-4 py-3 flex gap-2" style={{ paddingBottom: "max(12px, calc(env(safe-area-inset-bottom, 0px) + 8px))" }}>
@@ -1254,59 +1290,64 @@ function ActionBar({
         href={navUrl}
         target="_blank"
         rel="noopener noreferrer"
-        className="w-full mb-2.5 bg-[var(--action-bg)] hover:opacity-90 active:scale-[0.98] text-[var(--action-fg)] py-3 px-4 min-h-[44px] rounded-[8px] font-semibold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
+        className="w-full mb-2.5 border border-[var(--border-interactive)] bg-[var(--surface-raised)] hover:bg-[var(--surface-subtle)] text-[var(--text-primary)] py-3 px-4 min-h-[44px] rounded-[8px] font-semibold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
       >
-        <Navigation size={14} className="fill-[var(--ice)]" />
-        <span>Navigate in Maps ({isStarted ? "To Drop" : "To Pickup"})</span>
+        <Navigation size={14} aria-hidden="true" />
+        <span>Navigate in Maps: {isStarted ? "drop-off" : "pickup"} <span className="sr-only">(opens in a new tab)</span></span>
         <ExternalLink size={13} className="opacity-80 ml-1" />
       </a>
 
+      <p role="status" className="sr-only">{sendingPin ? "Requesting a PIN…" : ""}</p>
       <AnimatePresence mode="wait">
 
         {/* STATE 1 — Arrived */}
         {isPreTrip && !otpMode && !otpVerified && (
           <motion.button key="arrived"
             initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}
-            onClick={async () => { await sendPickupOtp(); setOtpMode(true); }}
+            type="button"
+            disabled={sendingPin}
+            onClick={() => void openPin("pickup")}
             className="w-full bg-[var(--action-bg)] hover:opacity-90 active:scale-[0.98] text-[var(--action-fg)] py-3.5 min-h-[44px] rounded-[8px] font-semibold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer "
           >
-            <MapPin size={15} /> I&apos;ve Arrived at Pickup <ArrowRight size={14} className="ml-1" />
+            <MapPin size={15} /> {sendingPin ? "Requesting pickup PIN…" : "I’ve arrived at pickup"} <ArrowRight size={14} className="ml-1" />
           </motion.button>
         )}
 
         {/* STATE 2 — Pickup OTP */}
         {isPreTrip && otpMode && !otpVerified && (
-          <motion.div key="pickup-otp"
+          <motion.form key="pickup-otp" onSubmit={(event) => { event.preventDefault(); if (!loadingOtp && otp.length === 4) void handleVerifyOtp(); }}
             initial={{ opacity: 0, y: 10, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -10, scale: 0.98 }} transition={{ duration: 0.2 }}
             className="bg-[var(--surface-raised)] border border-[var(--border-default)] rounded-[12px] overflow-hidden "
           >
             <div className="bg-[var(--midnight)] dark:bg-[#0d192b] px-4 py-2.5 flex items-center gap-2">
               <KeyRound size={14} className="text-amber-400" />
-              <p className="text-[var(--ice)] text-xs font-semibold ">Enter Customer OTP</p>
+              <label htmlFor={pinField} className="text-[var(--ice)] text-xs font-semibold">Pickup PIN</label>
             </div>
             <div className="p-4 space-y-3">
-              <p className="text-xs text-[var(--text-secondary)] font-medium">Ask customer for their 4-digit PIN to start ride.</p>
+              <p id={`${pinField}-hint`} className="text-xs text-[var(--text-secondary)] font-medium">Ask the rider for their 4-digit PIN to start the ride.</p>
+              {pinNotice && <p role="status" className="text-sm text-[var(--text-secondary)]">{pinNotice}</p>}
+              <p role="status" className="sr-only">{loadingOtp ? "Checking the pickup PIN…" : ""}</p>
               <div className="flex justify-center">
-                <input type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={4} value={otp}
+                <input id={pinField} aria-invalid={Boolean(otpError) || undefined} aria-describedby={otpError ? `${pinField}-hint ${pinField}-error` : `${pinField}-hint`} type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={4} value={otp}
                   onChange={e => { setOtp(e.target.value.replace(/\D/g, "")); setOtpError(""); }}
                   placeholder="· · · ·"
-                  className="w-48 border border-[var(--border-interactive)] focus:border-[var(--focus-ring)] rounded-[8px] px-4 py-2 text-center text-2xl tracking-[0.5em] tabular-nums font-bold outline-none transition-colors bg-[var(--surface-raised)] text-[var(--text-primary)]"
+                  className="w-48 border border-[var(--border-interactive)] focus:border-[var(--focus-ring)] rounded-[8px] px-4 py-2 text-center text-2xl tracking-[0.5em] tabular-nums font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] transition-colors bg-[var(--surface-raised)] text-[var(--text-primary)]"
                 />
               </div>
-              {otpError && <motion.p role="alert" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-[#992f22] dark:text-[#ffab9c] text-xs text-center font-bold">{otpError}</motion.p>}
+              {otpError && <motion.p id={`${pinField}-error`} role="alert" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-[#992f22] dark:text-[#ffab9c] text-xs text-center font-bold">{otpError}</motion.p>}
               <div className="flex gap-2">
-                <button onClick={() => { setOtpMode(false); setOtp(""); setOtpError(""); }}
+                <button type="button" onClick={() => { setOtpMode(false); setOtp(""); setOtpError(""); }}
                   className="flex-1 border border-[var(--border-default)] bg-[var(--surface-subtle)] hover:bg-[#e4eeeb] dark:hover:bg-[#2b4160] text-[var(--text-primary)] py-3 min-h-[44px] rounded-[8px] text-xs font-semibold active:scale-[0.98] transition-all cursor-pointer"
                 >Cancel</button>
-                <button onClick={handleVerifyOtp} disabled={loadingOtp || otp.length < 4}
+                <button type="submit" disabled={loadingOtp || otp.length < 4}
                   className="flex-1 bg-[var(--action-bg)] hover:opacity-90 disabled:opacity-40 text-[var(--action-fg)] py-3 min-h-[44px] rounded-[8px] text-xs font-semibold active:scale-[0.98] transition-all cursor-pointer "
                 >
                   {loadingOtp ? <span className="flex items-center justify-center gap-2"><span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />Verifying…</span> : "Verify OTP"}
                 </button>
               </div>
             </div>
-          </motion.div>
+          </motion.form>
         )}
 
         {/* STATE 3 — Pickup verified */}
@@ -1325,46 +1366,50 @@ function ActionBar({
         {isStarted && !dropOtpMode && (
           <motion.button key="drop-btn"
             initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}
-            onClick={async () => { await sendDropOtp(); setDropOtpMode(true); }}
+            type="button"
+            disabled={sendingPin}
+            onClick={() => void openPin("drop")}
             className="w-full bg-[var(--action-bg)] hover:opacity-90 active:scale-[0.98] text-[var(--action-fg)] py-3.5 rounded-[8px] font-semibold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer "
           >
-            <Navigation size={15} /> Mark as Dropped <ArrowRight size={14} />
+            <Navigation size={15} /> {sendingPin ? "Requesting drop-off PIN…" : "Mark as dropped off"} <ArrowRight size={14} />
           </motion.button>
         )}
 
         {/* STATE 5 — Drop OTP */}
         {isStarted && dropOtpMode && (
-          <motion.div key="drop-otp"
+          <motion.form key="drop-otp" onSubmit={(event) => { event.preventDefault(); if (!loadingDropOtp && dropOtp.length === 4) void handleVerifyDropOtp(); }}
             initial={{ opacity: 0, y: 10, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -10, scale: 0.98 }} transition={{ duration: 0.2 }}
             className="bg-[var(--surface-raised)] border border-[var(--border-default)] rounded-[12px] overflow-hidden "
           >
             <div className="bg-[var(--midnight)] dark:bg-[#0d192b] px-4 py-2.5 flex items-center gap-2">
               <KeyRound size={14} className="text-[var(--ice)]" />
-              <p className="text-[var(--ice)] text-xs font-semibold ">Confirm Drop OTP</p>
+              <label htmlFor={pinField} className="text-[var(--ice)] text-xs font-semibold">Drop-off PIN</label>
             </div>
             <div className="p-4 space-y-3">
-              <p className="text-xs text-[var(--text-secondary)] font-medium">Ask customer for their drop PIN to end the ride.</p>
+              <p id={`${pinField}-hint`} className="text-xs text-[var(--text-secondary)] font-medium">Ask the rider for their 4-digit drop-off PIN to end the ride.</p>
+              {pinNotice && <p role="status" className="text-sm text-[var(--text-secondary)]">{pinNotice}</p>}
+              <p role="status" className="sr-only">{loadingDropOtp ? "Checking the drop PIN…" : ""}</p>
               <div className="flex justify-center">
-                <input type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={4} value={dropOtp}
+                <input id={pinField} aria-invalid={Boolean(dropOtpError) || undefined} aria-describedby={dropOtpError ? `${pinField}-hint ${pinField}-error` : `${pinField}-hint`} type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={4} value={dropOtp}
                   onChange={e => { setDropOtp(e.target.value.replace(/\D/g, "")); setDropOtpError(""); }}
                   placeholder="· · · ·"
-                  className="w-48 border border-[var(--border-interactive)] focus:border-[var(--focus-ring)] rounded-[8px] px-4 py-2 text-center text-2xl tracking-[0.5em] tabular-nums font-bold outline-none transition-colors bg-[var(--surface-raised)] text-[var(--text-primary)]"
+                  className="w-48 border border-[var(--border-interactive)] focus:border-[var(--focus-ring)] rounded-[8px] px-4 py-2 text-center text-2xl tracking-[0.5em] tabular-nums font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] transition-colors bg-[var(--surface-raised)] text-[var(--text-primary)]"
                 />
               </div>
-              {dropOtpError && <motion.p role="alert" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-[#992f22] dark:text-[#ffab9c] text-xs text-center font-bold">{dropOtpError}</motion.p>}
+              {dropOtpError && <motion.p id={`${pinField}-error`} role="alert" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-[#992f22] dark:text-[#ffab9c] text-xs text-center font-bold">{dropOtpError}</motion.p>}
               <div className="flex gap-2">
-                <button onClick={() => { setDropOtpMode(false); setDropOtp(""); setDropOtpError(""); }}
+                <button type="button" onClick={() => { setDropOtpMode(false); setDropOtp(""); setDropOtpError(""); }}
                   className="flex-1 border border-[var(--border-default)] bg-[var(--surface-subtle)] hover:bg-[#e4eeeb] dark:hover:bg-[#2b4160] text-[var(--text-primary)] py-3 min-h-[44px] rounded-[8px] text-xs font-semibold active:scale-[0.98] transition-all cursor-pointer"
                 >Cancel</button>
-                <button onClick={handleVerifyDropOtp} disabled={loadingDropOtp || dropOtp.length < 4}
+                <button type="submit" disabled={loadingDropOtp || dropOtp.length < 4}
                   className="flex-1 bg-[var(--action-bg)] hover:opacity-90 disabled:opacity-40 text-[var(--action-fg)] py-3 min-h-[44px] rounded-[8px] text-xs font-semibold active:scale-[0.98] transition-all cursor-pointer "
                 >
                   {loadingDropOtp ? <span className="flex items-center justify-center gap-2"><span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />Verifying…</span> : "Complete Ride"}
                 </button>
               </div>
             </div>
-          </motion.div>
+          </motion.form>
         )}
 
       </AnimatePresence>
@@ -1377,7 +1422,6 @@ function ActionBar({
 ══════════════════════════════════════════════════════════════════════ */
 function PanelContent({
   booking, status, isActive, canChat, displayEta, chatOpen, onChatToggle, onCancel, onCallClick,
-  onAcceptRide, onDeclineRide, actionPending,
 }: any) {
   const [showEmergency, setShowEmergency] = useState(false);
   const [recordedBookingId, setRecordedBookingId] = useState<string | null>(null);
@@ -1403,25 +1447,6 @@ function PanelContent({
             A passenger nearby has requested a ride. Accept to confirm booking and start navigating.
           </p>
 
-          <div className="flex gap-2 pt-1">
-            <button
-              type="button"
-              onClick={onDeclineRide}
-              disabled={actionPending}
-              className="flex-1 bg-[var(--ice)] hover:bg-[var(--surface-subtle)] dark:hover:bg-[#2b4160] text-[var(--text-primary)] border border-[var(--border-default)] py-3 min-h-[44px] rounded-[8px] text-xs font-semibold transition cursor-pointer active:scale-[0.99] disabled:opacity-50"
-            >
-              Decline
-            </button>
-            <button
-              type="button"
-              onClick={onAcceptRide}
-              disabled={actionPending}
-              className="flex-1 bg-[var(--action-bg)] hover:opacity-90 text-[var(--action-fg)] py-3 min-h-[44px] rounded-[8px] text-xs font-semibold transition cursor-pointer active:scale-[0.99] disabled:opacity-50 flex items-center justify-center gap-1.5 "
-            >
-              <CheckCircle2 size={15} />
-              <span>{actionPending ? "Accepting..." : "Accept Ride"}</span>
-            </button>
-          </div>
         </div>
       )}
 
@@ -1651,7 +1676,7 @@ function CompletedScreen({ booking }: { booking: IBooking }) {
         booking={booking as any}
         perspective="vendor"
       />
-      <motion.div
+      <motion.main
         initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.5 }}
         className="min-h-[100dvh] w-full bg-[var(--background)] flex flex-col overflow-y-auto transition-colors pb-[max(24px,env(safe-area-inset-bottom))]"
       >
@@ -1760,7 +1785,7 @@ function CompletedScreen({ booking }: { booking: IBooking }) {
           </motion.button>
         </motion.div>
       </div>
-    </motion.div>
+    </motion.main>
     </>
   );
 }
@@ -1775,7 +1800,7 @@ function FailedScreen({ booking, status, cfg }: {
 }) {
   const isExpired = status === "expired";
   return (
-    <motion.div
+    <motion.main
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.5 }}
       className="h-dvh w-full bg-[var(--background)] flex flex-col items-center justify-center px-6 transition-colors"
     >
@@ -1839,6 +1864,6 @@ function FailedScreen({ booking, status, cfg }: {
           Back to dashboard
         </motion.button>
       </motion.div>
-    </motion.div>
+    </motion.main>
   );
 }

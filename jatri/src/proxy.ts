@@ -20,6 +20,7 @@ const PUBLIC_ROUTES = [
   "/payment-terms",
   "/cancellation-refund",
   "/partner-terms",
+  "/partner/onboard",
   "/cookies",
   "/grievance",
   "/safety",

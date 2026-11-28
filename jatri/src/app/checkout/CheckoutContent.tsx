@@ -274,38 +274,44 @@ export default function CheckoutContent() {
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteName, setInviteName] = useState("");
   const [inviting, setInviting] = useState(false);
+  const [inviteNotice, setInviteNotice] = useState<{ kind: "status" | "alert"; text: string } | null>(null);
 
-  const handleToggleGroupRide = async (activeBookingId?: string) => {
-    const targetId = activeBookingId || bookingId;
-    const nextVal = !isGroupRide;
-    setIsGroupRide(nextVal);
-    if (nextVal && targetId) {
-      try {
-        const res = await fetch(`/api/booking/${targetId}/group/invite`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({}),
-        });
-        const data = await res.json();
-        if (data.success) {
-          setGroupInviteCode(data.groupInviteCode);
-          setGroupMembers(data.booking.groupMembers || []);
-          setSplitFarePerPerson(data.splitFarePerPerson);
-        }
-      } catch (err) {
-        console.error("Group toggle error:", err);
+  const [groupSetupPending, setGroupSetupPending] = useState(false);
+  const createGroupInvite = async (targetId: string) => {
+    if (groupSetupPending) return;
+    setGroupSetupPending(true);
+    setInviteNotice(null);
+    try {
+      const res = await fetch(`/api/booking/${targetId}/group/invite`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success || !data.groupInviteCode) {
+        throw new Error(data.message || "Could not create the invite link. Try again.");
       }
+      setGroupInviteCode(data.groupInviteCode);
+      setGroupMembers(data.booking.groupMembers || []);
+      setSplitFarePerPerson(data.splitFarePerPerson);
+    } catch (err) {
+      setInviteNotice({ kind: "alert", text: err instanceof Error ? err.message : "Could not create the invite link. Try again." });
+    } finally {
+      setGroupSetupPending(false);
     }
   };
 
+  const handleToggleGroupRide = () => setIsGroupRide(!isGroupRide);
+
   const handleSendInvite = async () => {
-    if (!bookingId || !inviteEmail || !inviteName) return;
+    if (inviting || !bookingId || !inviteEmail.trim() || !inviteName.trim()) return;
     try {
       setInviting(true);
+      setInviteNotice(null);
       const res = await fetch(`/api/booking/${bookingId}/group/invite`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ inviteeEmail: inviteEmail, inviteeName: inviteName }),
+        body: JSON.stringify({ inviteeEmail: inviteEmail.trim(), inviteeName: inviteName.trim() }),
       });
       const data = await res.json();
       if (data.success) {
@@ -314,9 +320,13 @@ export default function CheckoutContent() {
         setSplitFarePerPerson(data.splitFarePerPerson);
         setInviteEmail("");
         setInviteName("");
+        setInviteNotice({ kind: "status", text: "Invite added. Share the link or code with your friend." });
+      } else {
+        setInviteNotice({ kind: "alert", text: data.message || "Could not add the invite. Check the email address and try again." });
       }
     } catch (err) {
       console.error("Invite send error:", err);
+      setInviteNotice({ kind: "alert", text: "Could not add the invite. Check your connection and try again." });
     } finally {
       setInviting(false);
     }
@@ -1165,12 +1175,29 @@ export default function CheckoutContent() {
               inviteName={inviteName}
               inviteEmail={inviteEmail}
               inviting={inviting}
+              inviteNotice={inviteNotice}
+              canCreateInvite={Boolean(bookingId)}
+              creatingInvite={groupSetupPending}
+              onCreateInvite={() => { if (bookingId) createGroupInvite(bookingId); }}
               onToggle={() => handleToggleGroupRide()}
               onNameChange={setInviteName}
               onEmailChange={setInviteEmail}
               onSendInvite={handleSendInvite}
             /></OptionalDetails>}
 
+            {/* Announce meaningful transitions, not the per-second search timer. */}
+            <p role="status" className="sr-only">{
+              loading ? "Submitting your ride request." :
+              ({
+                requested: "Looking for an available driver.",
+                auto_rematching: "Looking for a replacement driver. Your request is still active.",
+                awaiting_payment: "A driver accepted. Check your payment options.",
+                confirmed: "Your ride is confirmed. You can now track the trip.",
+                cancelled: "Your booking was cancelled.",
+                rejected: "Your booking was declined.",
+                expired: "Your ride request timed out.",
+              } as Record<string, string>)[status] || ""
+            }</p>
             {/* ══ 5. DYNAMIC STATUS & ACTIONS (RADAR, PAYMENT, OR SUBMISSION) ══ */}
             <div className="pt-2">
               {actionError && <div className="mb-4 rounded-[8px] border border-[var(--border-default)] bg-[var(--surface-subtle)] p-3">
@@ -1229,7 +1256,7 @@ export default function CheckoutContent() {
                       {loading ? (
                         <>
                           <Loader2 size={18} className="animate-spin" />
-                          <span role="status">Submitting your request…</span>
+                          <span>Submitting your request…</span>
                         </>
                       ) : (
                         <>

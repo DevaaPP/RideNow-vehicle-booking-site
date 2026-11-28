@@ -75,7 +75,6 @@
 }
 .heroArtwork { position: relative; align-self: stretch; min-height: 118px; display: grid; align-content: end; justify-items: end; }
 .heroArtwork svg { width: 100%; height: 100%; position: absolute; inset: 0; color: var(--admin-accent); opacity: .24; }
-.heroPlace { color: var(--admin-accent); text-transform: uppercase; letter-spacing: .12em; font-weight: 700; font-size: 9px; position: relative; padding: 4px 6px; background: var(--admin-surface); }
 .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--admin-rule); border-radius: 12px; overflow: hidden; background: var(--admin-surface); }
 .stat { padding: clamp(13px, 2.4vw, 26px); min-width: 0; }
 .stat + .stat { border-inline-start: 1px solid var(--admin-rule); }
@@ -87,7 +86,7 @@
 .sectionTitle { font-size: clamp(21px, 3.2vw, 32px); font-weight: 675; line-height: 1.08; letter-spacing: -.04em; }
 .panelTitle { font-size: 19px; font-weight: 675; line-height: 1.13; letter-spacing: -.027em; }
 .sectionTop { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 8px 14px; margin-bottom: 13px; }
-.tabList { display: grid; gap: 2px; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 5px; border-bottom: 1px solid var(--admin-rule); }
+.tabList { display: grid; gap: 2px; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 5px; border-bottom: 1px solid var(--admin-rule); }
 .tab {
   display: flex;
   align-items: center;
@@ -116,7 +115,6 @@
 .queueList > li + li { border-top: 1px solid var(--admin-rule); }
 .queueRow { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 13px 17px; }
 .queueIdentity { min-height: 44px; display: flex; align-items: center; gap: 10px; flex: 1 1 170px; min-width: 0; text-decoration: none; color: inherit; }
-.queueIdentity:hover strong { text-decoration: underline; text-underline-offset: .18em; }
 .queueIdentity strong { overflow-wrap: anywhere; display: block; font-size: 14px; font-weight: 700; }
 .queueIdentity small { display: block; font-size: 12px; color: var(--admin-muted); overflow-wrap: anywhere; }
 .avatar { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--admin-rule); border-radius: 8px; background: var(--admin-subtle); color: var(--admin-accent); font-size: 12px; font-weight: 700; }
@@ -144,8 +142,13 @@
 .primary:hover { background: var(--admin-primary-hover); }
 .danger { background: var(--admin-error-solid); border-color: var(--admin-error-solid); color: #fff; }
 .danger:hover { background: var(--admin-error-hover); }
-.button:disabled, .primary:disabled, .danger:disabled { opacity: .48; cursor: not-allowed; }
-.shell :where(button, a, input, textarea, select, summary):focus-visible { outline: 3px solid var(--admin-focus); outline-offset: 3px; scroll-margin-block: 90px 24px; }
+.button:disabled, .primary:disabled, .danger:disabled {
+  background: var(--admin-subtle);
+  color: var(--admin-muted);
+  border-color: var(--admin-rule);
+  cursor: not-allowed;
+}
+.shell :where(button, a, input, textarea, select, summary):focus-visible { outline: 3px solid var(--admin-focus); outline-offset: 3px; }
 .notice { padding: 24px; color: var(--admin-muted); display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
 .notice strong { color: var(--text-primary); }
 .chartGrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 14px; }
@@ -290,28 +293,16 @@
   .tab[aria-pressed="true"], .deviceControl[aria-pressed="true"] { border: 2px solid Highlight; }
   .shell :where(button, a, input, textarea, select, summary):focus-visible { outline-color: Highlight; }
 }
-.skipLink {
-  position: absolute;
-  z-index: 50;
-  inset: 8px auto auto 8px;
-  min-height: 44px;
-  padding: 10px 12px;
-  color: var(--admin-on-primary);
-  background: var(--admin-primary);
-  border-radius: 7px;
-  transform: translateY(calc(-100% - 12px));
-}
-.skipLink:focus { transform: none; }
 .reviewWrap :where(button, select, input) { min-height: 44px; }
 .earnBar { overflow-wrap: anywhere; }
 .dialogButtons > button { min-width: min(100%, 90px); }
-.shell main[id] { scroll-margin-block-start: 90px; }
-@media (max-width: 480px), (max-height: 560px) {
-  .shell main[id] { scroll-margin-block-start: 0; }
+.shell :where(main[id], button, a, input, textarea, select, summary) { scroll-margin-block-start: 140px; }
+@media (max-width: 700px), (max-height: 560px) {
+  .shell :where(main[id], button, a, input, textarea, select, summary) { scroll-margin-block-start: 0; }
 }
 
 .adminNav { width: min(calc(100% - 32px), 1328px); margin-inline: auto; display: flex; flex-wrap: wrap; gap: 3px 12px; padding-bottom: 8px; }
-.adminNav a { min-height: 42px; padding: 8px 10px; display: flex; align-items: center; color: var(--admin-muted); font-size: 13px; font-weight: 650; border: 1px solid transparent; border-radius: 8px; }
+.adminNav a { min-height: 44px; padding: 8px 10px; display: flex; align-items: center; color: var(--admin-muted); font-size: 13px; font-weight: 650; border: 1px solid transparent; border-radius: 8px; }
 .adminNav a[aria-current="page"] { color: var(--text-primary); background: var(--admin-subtle); border-color: var(--admin-rule); text-decoration: underline; text-underline-offset: .2em; }
 .toolsGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 176px), 1fr)); gap: 12px; }
 .toolCard { position: relative; height: 100%; display: grid; gap: 8px; align-content: start; padding: 16px; padding-inline-end: 26px; border: 1px solid var(--admin-rule); border-radius: 12px; background: var(--admin-surface); }
@@ -327,10 +318,10 @@
 .controlPanel input, .controlPanel textarea, .controlPanel select, .dialog textarea { max-width: 100%; }
 .controlRows { display: grid; gap: 10px; }
 .controlRow { overflow-wrap: anywhere; border: 1px solid var(--admin-rule); border-radius: 10px; padding: 14px; min-width: 0; display: grid; gap: 7px; }
-.controlRow h3 { font-weight: 750; }
+.controlRow h3, .queueRecordTitle { font-weight: 750; }
 .controlRow a { overflow-wrap: anywhere; }
 .controlRow details summary { min-height: 44px; padding-block: 11px; font-weight: 650; cursor: pointer; }
-.controlRow dl { display: grid; gap: 4px 10px; grid-template-columns: max-content minmax(0,1fr); color: var(--admin-muted); font-size: 13px; }
+.controlRow dl { display: grid; gap: 4px 10px; grid-template-columns: minmax(0, .65fr) minmax(0, 1fr); color: var(--admin-muted); font-size: 13px; }
 .actionRow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .controlPanel button, .controlPanel a, .adminNav a { scroll-margin-block: 155px 50px; }
 .confirmReason { display: grid; gap: 6px; margin-block: 12px; font-size: 14px; }
@@ -339,4 +330,15 @@
   .header { position: static; }
   .adminNav { gap: 3px; }
   .adminNav a { min-height: 44px; }
+  .controlPanel button, .controlPanel a, .adminNav a { scroll-margin-block: 16px; }
 }
+
+.dialogFeedback { margin-block: 12px; color: var(--admin-error-fg); overflow-wrap: anywhere; }
+.queueConfirmCheck { min-height: 44px; gap: 8px; display: flex; align-items: center; cursor: pointer; }
+.queueConfirmCheck input { inline-size: 20px; block-size: 20px; flex: none; }
+.adminNav a:hover { background: var(--admin-subtle); text-decoration: underline; text-underline-offset: .2em; }
+
+.completion { padding: 14px 16px; background: var(--admin-positive-bg); color: var(--admin-positive-fg); border: 1px solid currentColor; border-radius: 8px; }
+
+.reviewRow > :first-child, .reviewCard { overflow-wrap: anywhere; }
+.dialog textarea { margin-block: 5px; min-height: 84px; }

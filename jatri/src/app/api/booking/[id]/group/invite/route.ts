@@ -18,7 +18,7 @@ export async function POST(
     const id = (await context.params).id;
     const { inviteeEmail, inviteeName } = await req.json();
 
-    const booking = await Booking.findById(id);
+    const booking = await Booking.findOne({ _id: id, user: session.user.id });
     if (!booking) {
       return NextResponse.json({ message: "Booking not found" }, { status: 404 });
     }
@@ -82,7 +82,7 @@ export async function POST(
       console.error("Socket emit error during group invite:", socketErr);
     }
 
-    return NextResponse.json({ success: true, booking, groupInviteCode: booking.groupInviteCode, splitFarePerPerson: splitPerPerson });
+    return NextResponse.json({ success: true, booking: { groupMembers: booking.groupMembers }, groupInviteCode: booking.groupInviteCode, splitFarePerPerson: splitPerPerson });
   } catch (err) {
     console.error("Group invite API error:", err);
     return NextResponse.json({ message: "Internal Server Error" }, { status: 500 });

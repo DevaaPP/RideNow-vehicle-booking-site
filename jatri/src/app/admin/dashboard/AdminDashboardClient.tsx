@@ -10,6 +10,7 @@ import axios from "axios";
 import AdminEarningsChart from "@/features/admin/components/AdminEarningsChart";
 import StatusAreaChart from "@/features/admin/components/AdminStatusChart";
 import styles from "@/features/admin/components/admin-ui.module.css";
+import { consumeAdminReviewOutcome } from "@/features/admin/components/AdminChrome";
 import { AdminShortcuts } from "@/features/admin/components/AdminShortcuts";
 
 type Stats = { totalVendors: number; approved: number; pending: number; rejected: number };
@@ -41,41 +42,51 @@ const kpis = [
 ] as const;
 
 export default function AdminDashboardClient() {
+  const [reviewOutcome, setReviewOutcome] = useState("");
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
-  const [videoReviews, setVideoReviews] = useState<QueueItem[]>([]);
+  const [videoReviews, setVideoReviews] = useState<QueueItem[] | null>(null);
   const [activeTab, setActiveTab] = useState<Tab>("kyc");
   const [request, setRequest] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
+  const [errors, setErrors] = useState({ operations: false, kyc: false });
+
+  useEffect(() => {
+    const outcome = consumeAdminReviewOutcome();
+    if (outcome) setReviewOutcome(outcome);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
     const options = { signal: controller.signal, headers: { "Cache-Control": "no-cache" } };
-    Promise.all([
+    Promise.allSettled([
       axios.get<Dashboard>("/api/admin/dashboard", options),
       axios.get<QueueItem[]>("/api/admin/vendors/video-kyc/pending", options),
-    ]).then(([data, video]) => {
-      setDashboard(data.data);
-      setVideoReviews(video.data || []);
-      setLoadError(false);
-    }).catch(() => {
-      if (!controller.signal.aborted) setLoadError(true);
-    }).finally(() => {
-      if (!controller.signal.aborted) setLoading(false);
+    ]).then(([operations, kyc]) => {
+      if (controller.signal.aborted) return;
+      const snapshot = operations.status === "fulfilled" ? operations.value.data : null;
+      const dashboardReady = snapshot && kpis.every(({ key }) => Number.isFinite(snapshot.stats?.[key]))
+        && Array.isArray(snapshot.pendingVendors) && Array.isArray(snapshot.pendingVehicles);
+      const video = kyc.status === "fulfilled" ? kyc.value.data : null;
+      const videoReady = Array.isArray(video);
+      if (dashboardReady) setDashboard(snapshot);
+      if (videoReady) setVideoReviews(video);
+      setErrors({ operations: !dashboardReady, kyc: !videoReady });
+      setLoading(false);
     });
     return () => controller.abort();
   }, [request]);
 
-  const data = {
+  const queues = {
     kyc: videoReviews,
-    vendor: dashboard?.pendingVendors || [],
-    vehicle: dashboard?.pendingVehicles || [],
+    vendor: dashboard?.pendingVendors ?? null,
+    vehicle: dashboard?.pendingVehicles ?? null,
   };
-  const hasSnapshot = dashboard !== null;
+  const activeQueue = queues[activeTab];
+  const activeError = activeTab === "kyc" ? errors.kyc : errors.operations;
 
   function refresh() {
     setLoading(true);
-    setLoadError(false);
+    setErrors({ operations: false, kyc: false });
     setRequest((n) => n + 1);
   }
 
@@ -94,10 +105,12 @@ export default function AdminDashboardClient() {
             <path d="M0 80C31 80 16 19 65 19c34 0 32 49 53 49 27 0 24-55 60-55 22 0 29 29 62 29" stroke="currentColor" />
             <path d="M0 104C35 104 34 54 65 54c24 0 16 44 53 44 38 0 49-49 60-49 22 0 28 23 62 24" stroke="currentColor" />
           </svg>
-          <span className={styles.heroPlace}>Assam &nbsp;/&nbsp; Behind the ride</span>
         </div>
       </section>
 
+      <div role="status" className={reviewOutcome ? styles.completion : "sr-only"}>
+        {reviewOutcome && <><strong>{reviewOutcome}</strong> Choose another application in the verification queues.</>}
+      </div>
       <dl className={styles.stats} aria-label="Vendor totals">
         {kpis.map(({ key, label, icon: Icon }) => (
           <div className={styles.stat} key={key}>
@@ -106,8 +119,6 @@ export default function AdminDashboardClient() {
           </div>
         ))}
       </dl>
-
-      <AdminShortcuts />
 
       <section aria-labelledby="reviews-title">
         <div className={styles.sectionTop}>
@@ -122,25 +133,30 @@ export default function AdminDashboardClient() {
         <div className={styles.panel}>
           <div className={styles.tabList} role="group" aria-label="Review categories">
             {tabs.map(({ key, label, icon: Icon }) => (
-              <button key={key} type="button" aria-pressed={activeTab === key}
+              <button key={key} type="button" aria-pressed={activeTab === key} aria-label={label}
+                aria-describedby={queues[key] ? `admin-queue-count-${key}` : undefined}
                 onClick={() => setActiveTab(key)} className={styles.tab}>
                 <span className={styles.tabIcon}><Icon size={16} aria-hidden="true" /></span>
                 <span>{label}</span>
-                {hasSnapshot && <span className={styles.tabCount}>{data[key].length}</span>}
+                {queues[key] && <span className={styles.tabCount}>{queues[key].length}</span>}
+                {queues[key] && <span className="sr-only" id={`admin-queue-count-${key}`}>{queues[key].length} pending</span>}
               </button>
             ))}
           </div>
 
-          {loadError && (
-                <div className={styles.notice} role="alert">
-                  <strong>Couldn’t refresh the review queues.</strong>
-                  <span>{hasSnapshot ? "Showing the last loaded data." : "Try refreshing the queues."}</span>
-                </div>
-              )}
-              {!hasSnapshot && loading && <p className={styles.notice} role="status">Loading the review queues…</p>}
-          {hasSnapshot && <Queue key={activeTab} items={data[activeTab]} type={activeTab} />}
+          {activeError && <div className={styles.notice} role="alert">
+            <strong>Couldn’t refresh {queueTitles[activeTab].toLowerCase()}.</strong>
+            <span>{activeQueue ? "Showing the last loaded data." : "Select Refresh queues to try again."}</span>
+          </div>}
+          <span className="sr-only" role="status">
+            {loading ? "Refreshing the review queues…" : activeQueue ? `${queueTitles[activeTab]}: ${activeQueue.length} pending` : ""}
+          </span>
+          {!activeQueue && loading && <p className={styles.notice}>Loading the review queues…</p>}
+          {activeQueue && <Queue key={activeTab} items={activeQueue} type={activeTab} />}
         </div>
       </section>
+
+      <AdminShortcuts />
 
       <section aria-labelledby="overview-title">
         <div className={styles.sectionTop}>
@@ -196,21 +212,22 @@ function Queue({ items, type }: { items: QueueItem[]; type: Tab }) {
             const status = kycStates[item.videoKycStatus ?? "pending"] || "Awaiting verification";
             return (
               <li className={styles.queueRow} key={item._id}>
-                <Link href={href} className={styles.queueIdentity}>
+                <div className={styles.queueIdentity}>
                   <span className={styles.avatar} aria-hidden="true">{initials}</span>
                   <span><strong>{name}</strong>{(email || item.vehicleType) &&
                     <small>{[email, item.vehicleType].filter(Boolean).join(" · ")}</small>}</span>
-                </Link>
+                </div>
                 <div className={styles.queueActions}>
                   {type === "kyc" ? (
                     <>
+                      <Link href={href} className={styles.button} aria-label={`Review details for ${name}`}>Review details</Link>
                       <span className={`${styles.status} ${activeCall ? styles.statusLive : ""}`}>{status}</span>
                       {activeCall && item.videoKycRoomId ? (
                         <Link href={`/video-kyc/${item.videoKycRoomId}`} className={styles.primary} aria-label={`Join call for ${name}`}>
                           <Video size={15} aria-hidden="true" />Join call
                         </Link>
                       ) : (
-                        <button type="button" className={styles.primary} disabled={startingId !== null} aria-label={`Start KYC for ${name}`} onClick={() => startKyc(item._id)}>
+                        <button type="button" className={styles.primary} disabled={startingId !== null} aria-label={startingId === item._id ? `Starting KYC for ${name}` : `Start KYC for ${name}`} onClick={() => startKyc(item._id)}>
                           <Video size={15} aria-hidden="true" />{startingId === item._id ? "Starting…" : "Start KYC"}
                         </button>
                       )}

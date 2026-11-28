@@ -23,10 +23,10 @@ function PolicyLinks({ current }: { current: string }) {
 }
 
 export default function PolicyPage({
-  current, label, title, description, metadata, children,
+  current, label, title, description, metadata, intro, children,
 }: {
   current: string; label: string; title: string;
-  description: ReactNode; metadata?: ReactNode; children: ReactNode;
+  description: ReactNode; metadata?: ReactNode; intro?: ReactNode; children: ReactNode;
 }) {
   return (
     <PublicPage>
@@ -34,12 +34,13 @@ export default function PolicyPage({
         <p>{description}</p>
         {metadata ? <div className={styles.docsMeta}>{metadata}</div> : null}
       </PublicHeading>
+      {intro}
       <div className={styles.docsLayout}>
+        <article className={styles.docsContent}>{children}</article>
         <nav aria-label="Related policies" className={styles.docsSidebar}>
           <p className={styles.kicker}>Rider information</p>
           <PolicyLinks current={current} />
         </nav>
-        <article className={styles.docsContent}>{children}</article>
         <details className={styles.docsMobile}>
           <summary>Related policies</summary>
           <nav aria-label="Related policies"><PolicyLinks current={current} /></nav>

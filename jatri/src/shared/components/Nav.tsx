@@ -1,9 +1,8 @@
 "use client";
 
-import { motion, AnimatePresence } from "framer-motion";
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useId } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Menu,
@@ -32,6 +31,7 @@ import axios from "axios";
 import LanguageSelector from "./LanguageSelector";
 import NotificationToggle from "./NotificationToggle";
 import ThemeToggle from "./ThemeToggle";
+import AccessibleDialog from "./AccessibleDialog";
 import { LocalizedText, useTranslation } from "@/context/LanguageContext";
 
 const NAV_ITEMS = ["Home", "Bookings", "Fleet", "FAQ", "Contact"];
@@ -68,6 +68,11 @@ export default function Nav({ user: propUser }: { user?: any } = {}) {
     return () => window.removeEventListener("open-auth-modal", handleOpenAuth);
   }, []);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [mobileProfileOpen, setMobileProfileOpen] = useState(false);
+  const profilePanelId = useId();
+  const drawerId = useId();
+  const drawerTitleId = useId();
+  const mobileProfileTitleId = useId();
 
   const [pendingCount, setPendingCount] = useState(0);
   const [activeCount, setActiveCount] = useState(0);
@@ -76,7 +81,7 @@ export default function Nav({ user: propUser }: { user?: any } = {}) {
   const pathname = usePathname();
   const router = useRouter();
   const profileRef = useRef<HTMLDivElement>(null);
-  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const profileButtonRef = useRef<HTMLButtonElement>(null);
 
   const dispatch = useDispatch<AppDispatch>();
   const { userData } = useSelector((state: RootState) => state.user);
@@ -150,18 +155,21 @@ export default function Nav({ user: propUser }: { user?: any } = {}) {
     Promise.resolve().then(() => {
       setMenuOpen(false);
       setProfileOpen(false);
+      setMobileProfileOpen(false);
     });
   }, [pathname]);
 
   useEffect(() => {
-    if (!menuOpen) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      menuButtonRef.current?.focus();
+    const desktop = window.matchMedia("(min-width: 64rem)");
+    const closeHiddenDisclosure = () => {
+      if (desktop.matches) {
+        setMenuOpen(false);
+        setMobileProfileOpen(false);
+      } else setProfileOpen(false);
     };
-  }, [menuOpen]);
+    desktop.addEventListener("change", closeHiddenDisclosure);
+    return () => desktop.removeEventListener("change", closeHiddenDisclosure);
+  }, []);
 
   /* Desktop outside click for profile */
   useEffect(() => {
@@ -180,6 +188,7 @@ export default function Nav({ user: propUser }: { user?: any } = {}) {
     setIsLoggingOut(true);
     setProfileOpen(false);
     setMenuOpen(false);
+    setMobileProfileOpen(false);
     await performFastSignOut("/");
   };
 
@@ -305,14 +314,6 @@ export default function Nav({ user: propUser }: { user?: any } = {}) {
           <div className="flex items-center gap-4 sm:gap-6 lg:gap-8">
             <Link
               href={currentUser?.role === "vendor" || isVendorRoute ? "/partners/dashboard" : "/"}
-              onClick={() => {
-                if (typeof window !== "undefined") {
-                  try {
-                    sessionStorage.removeItem("ridenow_booking_draft");
-                    localStorage.removeItem("ridenow_booking_draft");
-                  } catch (_) {}
-                }
-              }}
               className="flex items-center flex-shrink-0 active:scale-98 transition group py-1"
               aria-label="Jaatri Home"
             >
@@ -359,24 +360,31 @@ export default function Nav({ user: propUser }: { user?: any } = {}) {
             </div>
 
             {/* DESKTOP PROFILE BUTTON & DROPDOWN */}
-            <div className="hidden lg:block relative" ref={profileRef}>
+            <div className="hidden lg:block relative" ref={profileRef}
+              onKeyDown={(event) => {
+                if (profileOpen && event.key === "Escape") {
+                  event.stopPropagation();
+                  setProfileOpen(false);
+                  profileButtonRef.current?.focus();
+                }
+              }}
+            >
               {currentUser ? (
                 <>
                   <button
+                    type="button"
+                    ref={profileButtonRef}
                     onClick={() => setProfileOpen((p) => !p)}
+                    aria-expanded={profileOpen}
+                    aria-controls={profileOpen ? profilePanelId : undefined}
                     className="w-11 h-11 rounded-full bg-forest dark:bg-[#365671] text-white font-black text-base flex items-center justify-center shadow-md active:scale-95 transition hover:bg-forest-hover dark:hover:bg-[#406780]"
-                    aria-label="Open User Profile Menu"
+                    aria-label="Account options"
                   >
                     {currentUser.name?.charAt(0).toUpperCase() || "P"}
                   </button>
 
-                  <AnimatePresence>
-                    {profileOpen && (
-                      <motion.div
-                        initial={{ opacity: 0, y: -8, scale: 0.98 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{ opacity: 0, y: -8, scale: 0.98 }}
-                        transition={{ type: "spring", damping: 28, stiffness: 350 }}
+                  {profileOpen && (
+                      <div id={profilePanelId}
                         className="absolute top-14 right-0 w-[340px] bg-white dark:bg-[#1a2d45] text-zinc-950 dark:text-[#f3f8f6] rounded-[14px] shadow-lg border border-zinc-200 dark:border-[#4e697f] overflow-hidden z-50"
                       >
                         <UberProfileDropdown
@@ -386,9 +394,8 @@ export default function Nav({ user: propUser }: { user?: any } = {}) {
                           router={router}
                           onClose={() => setProfileOpen(false)}
                         />
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
+                      </div>
+                  )}
                 </>
               ) : status === "loading" || isVendorRoute ? (
                 <div className="w-11 h-11 rounded-[8px] bg-stone-200 dark:bg-[#263d54] animate-pulse border border-stone-300 dark:border-[#4e697f]" />
@@ -410,7 +417,9 @@ export default function Nav({ user: propUser }: { user?: any } = {}) {
               {/* MOBILE QUICK SIGN IN / PROFILE BUTTON */}
               {currentUser ? (
                 <button
-                  onClick={() => setProfileOpen(true)}
+                  type="button"
+                  onClick={() => setMobileProfileOpen(true)}
+                  aria-haspopup="dialog"
                   className="w-9 h-9 rounded-full bg-[#142238] dark:bg-[#365671] text-white font-black flex items-center justify-center text-xs shadow-sm active:scale-95 transition hover:bg-[#101c2f] dark:hover:bg-[#406780]"
                   aria-label="Open Profile Details"
                 >
@@ -432,11 +441,11 @@ export default function Nav({ user: propUser }: { user?: any } = {}) {
               {(
                 <button
                   type="button"
-                  ref={menuButtonRef}
                   onClick={() => setMenuOpen((p) => !p)}
                   className="p-1.5 rounded-[8px] active:scale-90 transition cursor-pointer text-[#142238] dark:text-[#f3f8f6] hover:bg-black/5 dark:hover:bg-white/5"
                   aria-expanded={menuOpen}
-                  aria-controls={menuOpen ? "jaatri-menu-drawer" : undefined}
+                  aria-haspopup="dialog"
+                  aria-controls={menuOpen ? drawerId : undefined}
                   aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"}
                 >
                   {menuOpen ? <X size={22} /> : <Menu size={22} />}
@@ -448,28 +457,11 @@ export default function Nav({ user: propUser }: { user?: any } = {}) {
       </header>
 
       {/* ================= UBER-STYLE FULLSCREEN MOBILE MENU DRAWER ================= */}
-      <AnimatePresence>
-        {menuOpen && (
-          <motion.div
-            initial={{ opacity: 0, y: -20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -20 }}
-            transition={{ type: "spring", damping: 30, stiffness: 350 }}
-            id="jaatri-menu-drawer"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Site navigation"
-            onKeyDown={(event) => {
-              if (event.key === "Escape") setMenuOpen(false);
-              if (event.key !== "Tab") return;
-              const stops = [...event.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled), a[href], [tabindex=0]")].filter((item) => item.getClientRects().length);
-              const first = stops[0], last = stops.at(-1);
-              if (!first || !last) return;
-              if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-              if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-            }}
-            className="fixed inset-0 top-0 left-0 w-full h-[100dvh] bg-[var(--background)] text-[var(--text-primary)] z-50 lg:hidden flex flex-col justify-between overflow-y-auto px-6 py-6"
-          >
+      {menuOpen && (
+        <AccessibleDialog id={drawerId} labelledBy={drawerTitleId} onClose={() => setMenuOpen(false)}
+          className="fixed inset-0 m-0 h-[100dvh] max-h-none w-full max-w-none overflow-y-auto bg-[var(--background)] px-6 py-6 text-[var(--text-primary)] backdrop:bg-black/70">
+          <div className="flex min-h-full flex-col justify-between">
+            <h2 id={drawerTitleId} data-dialog-heading tabIndex={-1} className="sr-only">Site navigation</h2>
             {/* TOP BAR INSIDE DRAWER */}
             <div>
               <div className="flex items-center justify-between pb-6 border-b border-[#b3c8ca]/80 dark:border-[#4e697f]">
@@ -499,7 +491,6 @@ export default function Nav({ user: propUser }: { user?: any } = {}) {
                   onClick={() => setMenuOpen(false)}
                   className="w-11 h-11 rounded-full bg-white dark:bg-[#263d54] border border-[#b3c8ca] dark:border-[#4e697f] text-[#142238] dark:text-[#f3f8f6] flex items-center justify-center active:scale-90 transition hover:bg-black/5 dark:hover:bg-white/5"
                   aria-label="Close menu"
-                  autoFocus
                 >
                   <X size={24} />
                 </button>
@@ -522,236 +513,114 @@ export default function Nav({ user: propUser }: { user?: any } = {}) {
                 </div>
               )}
 
-              {/* NAVIGATION LINKS */}
-              <div className="flex flex-col gap-1 pt-6 font-serif">
+              <nav aria-label="Mobile menu links" className="mt-6 grid gap-5">
                 {currentUser?.role === "vendor" || isVendorRoute ? (
                   <>
-                    <Link
-                      href="/partners/dashboard"
-                      onClick={() => setMenuOpen(false)}
-                      className={`text-2xl sm:text-3xl font-normal tracking-tight py-2.5 transition active:scale-98 ${
-                        pathname === "/partners/dashboard" ? "text-[#142238] dark:text-[#388463] font-semibold" : "text-[#142238]/75 dark:text-[#f3f8f6]/75 hover:text-[#142238] dark:hover:text-[#F3F1E8]"
-                      }`}
-                    >
-                      <LocalizedText id="nav.dashboard" fallback="Dashboard" />
-                    </Link>
-
-                    <Link
-                      href="/partner/active-ride"
-                      onClick={() => setMenuOpen(false)}
-                      className={`text-2xl sm:text-3xl font-normal tracking-tight py-2.5 transition active:scale-98 flex items-center justify-between ${
-                        pathname === "/partner/active-ride" ? "text-[#142238] dark:text-[#388463] font-semibold" : "text-[#142238]/75 dark:text-[#f3f8f6]/75 hover:text-[#142238] dark:hover:text-[#F3F1E8]"
-                      }`}
-                    >
-                      <span><LocalizedText id="nav.activeRide" fallback="Active Ride" /></span>
-                      {pendingCount > 0 && (
-                        <span className="px-2.5 py-0.5 rounded-full bg-[#E34222] dark:bg-[#E06A50] text-white text-xs font-sans font-extrabold">
-                          {pendingCount}
-                        </span>
-                      )}
-                    </Link>
-
-                    <Link
-                      href="/partner/pending-requests"
-                      onClick={() => setMenuOpen(false)}
-                      className={`text-2xl sm:text-3xl font-normal tracking-tight py-2.5 transition active:scale-98 flex items-center justify-between ${
-                        pathname === "/partner/pending-requests" ? "text-[#142238] dark:text-[#388463] font-semibold" : "text-[#142238]/75 dark:text-[#f3f8f6]/75 hover:text-[#142238] dark:hover:text-[#F3F1E8]"
-                      }`}
-                    >
-                      <span><LocalizedText id="nav.requests" fallback="Requests" /></span>
-                      {pendingCount > 0 && (
-                        <span className="px-2.5 py-0.5 rounded-full bg-[#E34222] dark:bg-[#E06A50] text-white text-xs font-sans font-extrabold">
-                          {pendingCount}
-                        </span>
-                      )}
-                    </Link>
-
-                    <Link
-                      href="/partner/bookings"
-                      onClick={() => setMenuOpen(false)}
-                      className={`text-2xl sm:text-3xl font-normal tracking-tight py-2.5 transition active:scale-98 flex items-center justify-between ${
-                        pathname === "/partner/bookings" ? "text-[#142238] dark:text-[#388463] font-semibold" : "text-[#142238]/75 dark:text-[#f3f8f6]/75 hover:text-[#142238] dark:hover:text-[#F3F1E8]"
-                      }`}
-                    >
-                      <span><LocalizedText id="nav.bookings" fallback="Bookings" /></span>
-                      {activeCount > 0 && (
-                        <span className="px-2.5 py-0.5 rounded-full bg-emerald-600 dark:bg-emerald-500 text-white text-xs font-sans font-extrabold">
-                          {activeCount}
-                        </span>
-                      )}
-                    </Link>
-
-                    <Link
-                      href="/partner/wallet"
-                      onClick={() => setMenuOpen(false)}
-                      className={`text-2xl sm:text-3xl font-normal tracking-tight py-2.5 transition active:scale-98 ${
-                        pathname === "/partner/wallet" ? "text-[#142238] dark:text-[#388463] font-semibold" : "text-[#142238]/75 dark:text-[#f3f8f6]/75 hover:text-[#142238] dark:hover:text-[#F3F1E8]"
-                      }`}
-                    >
-                      <LocalizedText id="nav.walletEarnings" fallback="Wallet & Earnings" />
-                    </Link>
+                    <div className="grid gap-1">
+                      <h3 className="text-sm font-semibold text-[var(--text-secondary)]">Driving</h3>
+                      <DrawerLink href="/partners/dashboard" current={pathname} close={() => setMenuOpen(false)} primary>
+                        <LocalizedText id="nav.dashboard" fallback="Dashboard" />
+                      </DrawerLink>
+                      <DrawerLink href="/partner/pending-requests" current={pathname} close={() => setMenuOpen(false)} count={pendingCount} countLabel="pending">
+                        <LocalizedText id="nav.requests" fallback="Requests" />
+                      </DrawerLink>
+                      <DrawerLink href="/partner/active-ride" current={pathname} close={() => setMenuOpen(false)} count={activeCount} countLabel="active">
+                        <LocalizedText id="nav.activeRide" fallback="Active Ride" />
+                      </DrawerLink>
+                      <DrawerLink href="/partner/bookings" current={pathname} close={() => setMenuOpen(false)}>
+                        <LocalizedText id="nav.bookings" fallback="Bookings" />
+                      </DrawerLink>
+                      <DrawerLink href="/partner/wallet" current={pathname} close={() => setMenuOpen(false)}>
+                        <LocalizedText id="nav.walletEarnings" fallback="Wallet & Earnings" />
+                      </DrawerLink>
+                    </div>
                   </>
                 ) : (
-                  <>
-                    <Link
-                      href="/book"
-                      onClick={() => setMenuOpen(false)}
-                      className="text-2xl sm:text-3xl font-normal tracking-tight py-2.5 text-[#142238] dark:text-[#f3f8f6] hover:text-[#142238] dark:hover:text-[#388463] transition active:scale-98"
-                    >
+                  <div className="grid gap-1">
+                    <h3 className="text-sm font-semibold text-[var(--text-secondary)]">Rides</h3>
+                    <DrawerLink href="/book" current={pathname} close={() => setMenuOpen(false)} primary={!passengerActiveRide}>
                       <LocalizedText id="nav.ride" fallback="Ride" />
-                    </Link>
-
-                    <Link
-                      href="/bookings"
-                      onClick={() => setMenuOpen(false)}
-                      className={`text-2xl sm:text-3xl font-normal tracking-tight py-2.5 transition active:scale-98 ${
-                        pathname === "/bookings" ? "text-[#142238] dark:text-[#388463] font-semibold" : "text-[#142238]/75 dark:text-[#f3f8f6]/75 hover:text-[#142238] dark:hover:text-[#F3F1E8]"
-                      }`}
-                    >
+                    </DrawerLink>
+                    <DrawerLink href="/bookings" current={pathname} close={() => setMenuOpen(false)}>
                       <LocalizedText id="nav.bookings" fallback="Bookings" />
-                    </Link>
-
-                    <Link
-                      href="/partner/onboard/vehicle"
-                      onClick={() => setMenuOpen(false)}
-                      className="text-2xl sm:text-3xl font-normal tracking-tight py-2.5 text-[#142238]/75 dark:text-[#f3f8f6]/75 hover:text-[#142238] dark:hover:text-[#F3F1E8] transition active:scale-98"
-                    >
-                      <LocalizedText id="nav.drive" fallback="Drive" />
-                    </Link>
-
-                    <Link
-                      href="/fleet"
-                      onClick={() => setMenuOpen(false)}
-                      className={`text-2xl sm:text-3xl font-normal tracking-tight py-2.5 transition active:scale-98 ${
-                        pathname === "/fleet" ? "text-[#142238] dark:text-[#388463] font-semibold" : "text-[#142238]/75 dark:text-[#f3f8f6]/75 hover:text-[#142238] dark:hover:text-[#F3F1E8]"
-                      }`}
-                    >
+                    </DrawerLink>
+                    <DrawerLink href="/fleet" current={pathname} close={() => setMenuOpen(false)}>
                       <LocalizedText id="nav.fleet" fallback="Fleet" />
-                    </Link>
-
-                    <Link
-                      href="/faq"
-                      onClick={() => setMenuOpen(false)}
-                      className={`text-2xl sm:text-3xl font-normal tracking-tight py-2.5 transition active:scale-98 ${
-                        pathname === "/faq" ? "text-[#142238] dark:text-[#388463] font-semibold" : "text-[#142238]/75 dark:text-[#f3f8f6]/75 hover:text-[#142238] dark:hover:text-[#F3F1E8]"
-                      }`}
-                    >
-                      <LocalizedText id="nav.help" fallback="Help" />
-                    </Link>
-
-                    <Link
-                      href="/contact"
-                      onClick={() => setMenuOpen(false)}
-                      className={`text-2xl sm:text-3xl font-normal tracking-tight py-2.5 transition active:scale-98 ${
-                        pathname === "/contact" ? "text-[#142238] dark:text-[#388463] font-semibold" : "text-[#142238]/75 dark:text-[#f3f8f6]/75 hover:text-[#142238] dark:hover:text-[#F3F1E8]"
-                      }`}
-                    >
-                      <LocalizedText id="nav.contact" fallback="Contact" />
-                    </Link>
-
+                    </DrawerLink>
+                    <DrawerLink href="/partner/onboard" current={pathname} close={() => setMenuOpen(false)}>
+                      <LocalizedText id="nav.drive" fallback="Drive with Jaatri" />
+                    </DrawerLink>
                     {currentUser?.role === "admin" && (
-                      <Link
-                        href="/admin/dashboard"
-                        onClick={() => setMenuOpen(false)}
-                        className="text-2xl sm:text-3xl font-normal tracking-tight py-2.5 text-amber-900 dark:text-amber-300 hover:text-amber-950 dark:hover:text-amber-300 transition active:scale-98"
-                      >
-                        Admin Panel
-                      </Link>
+                      <DrawerLink href="/admin/dashboard" current={pathname} close={() => setMenuOpen(false)}>Admin dashboard</DrawerLink>
                     )}
-                  </>
+                  </div>
                 )}
-              </div>
+                <div className="grid gap-1">
+                  <h3 className="text-sm font-semibold text-[var(--text-secondary)]">Help</h3>
+                  <DrawerLink href="/faq" current={pathname} close={() => setMenuOpen(false)}>Frequently asked questions</DrawerLink>
+                  <DrawerLink href="/contact" current={pathname} close={() => setMenuOpen(false)}>
+                    <LocalizedText id="nav.contact" fallback="Contact" />
+                  </DrawerLink>
+                </div>
+              </nav>
             </div>
 
-            {/* BOTTOM SECTION OF MOBILE DRAWER */}
-            <div className="pt-6 border-t border-[#b3c8ca]/80 dark:border-[#4e697f] space-y-4">
-              {currentUser ? (
-                <div className="bg-white dark:bg-[#1a2d45] border border-[#b3c8ca] dark:border-[#4e697f] p-4 rounded-[12px] flex items-center justify-between shadow-2xs">
-                  <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 rounded-full bg-[#142238] dark:bg-[#365671] text-white font-black text-lg flex items-center justify-center">
-                      {currentUser.name?.charAt(0).toUpperCase() || "P"}
-                    </div>
-                    <div>
-                      <p className="font-extrabold text-[#142238] dark:text-[#f3f8f6] text-base truncate">{currentUser.name || "User"}</p>
-                      <div className="flex items-center gap-2 mt-0.5">
-                        <span className="text-xs uppercase font-extrabold px-2 py-0.5 rounded-full bg-[#ddede8] dark:bg-[#1D3428] text-[#142238] dark:text-[#b3cbd1]">
-                          {currentUser.role || "user"}
-                        </span>
-                        {currentUser.role !== "vendor" && (
-                          <span className="text-xs font-bold text-[#4d6374] dark:text-[#b3cbd1]">
-                            ₹{currentUser.walletBalance || 0}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                  <button
-                    onClick={handleLogout}
-                    disabled={isLoggingOut}
-                    className="p-3 text-[#E34222] dark:text-[#E06A50] hover:bg-[#E34222]/10 rounded-xl transition cursor-pointer disabled:opacity-50"
-                    aria-label="Logout"
-                  >
-                    {isLoggingOut ? <Loader2 size={20} className="animate-spin" /> : <LogOut size={20} />}
-                  </button>
-                </div>
-              ) : (
-                <button
-                  onClick={() => {
-                    setMenuOpen(false);
-                    setAuthOpen(true);
-                  }}
-                  className="w-full py-3.5 rounded-[8px] bg-[#213650] hover:bg-[#142238] dark:bg-[#354f68] dark:hover:bg-[#213650] text-white font-bold text-base flex items-center justify-center gap-2 active:scale-98 transition shadow-xs hover:bg-[#101c2f] dark:hover:bg-[#406780]"
-                >
-                  <span><LocalizedText id="nav.signIn" fallback="Login or Sign Up" /></span>
-                  <ArrowRight size={18} />
+            <section aria-labelledby={drawerTitleId + "-prefs"} className="mt-6 space-y-3 border-t border-[var(--border-default)] pt-4">
+              <h3 id={drawerTitleId + "-prefs"} className="text-sm font-semibold text-[var(--text-secondary)]">Account and preferences</h3>
+              {!currentUser && (
+                <button type="button" onClick={() => { setMenuOpen(false); setAuthOpen(true); }}
+                  className="flex min-h-11 w-full items-center justify-between rounded-lg border border-[var(--border-interactive)] px-3 text-sm font-semibold">
+                  <LocalizedText id="nav.signIn" fallback="Sign in or create an account" />
+                  <ArrowRight size={16} aria-hidden="true" />
                 </button>
               )}
-
-              {/* Language, theme, and notifications in mobile drawer */}
-              <div className="flex items-center justify-between pt-2 gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <ThemeToggle variant="pill" />
                 <LanguageSelector variant="pill" />
-                <NotificationToggle />
               </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            </section>
+          </div>
+        </AccessibleDialog>
+      )}
 
-      {/* ================= MOBILE PROFILE BOTTOM SHEET ================= */}
-      <AnimatePresence>
-        {profileOpen && currentUser && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 0.6 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setProfileOpen(false)}
-              className="fixed inset-0 bg-black/60 z-50 lg:hidden"
-            />
-            <motion.div
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
-              transition={{ type: "spring", damping: 28, stiffness: 350 }}
-              className="fixed inset-x-0 bottom-0 bg-[var(--surface-raised)] text-[var(--text-primary)] rounded-t-xl shadow-xl z-50 lg:hidden overflow-hidden max-h-[85vh] overflow-y-auto border-t border-[var(--border-default)]"
-            >
-              <div className="w-12 h-1.5 bg-zinc-300 dark:bg-zinc-700 rounded-full mx-auto mt-3 mb-1" />
-              <UberProfileDropdown
-                userData={currentUser}
-                handleLogout={handleLogout}
-                isLoggingOut={isLoggingOut}
-                router={router}
-                onClose={() => setProfileOpen(false)}
-                mobile
-              />
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
+      {mobileProfileOpen && currentUser && (
+        <AccessibleDialog labelledBy={mobileProfileTitleId} onClose={() => setMobileProfileOpen(false)}
+          className="fixed inset-x-0 bottom-0 m-0 mt-auto max-h-[85dvh] w-full max-w-none overflow-y-auto rounded-t-xl border-t border-[var(--border-interactive)] bg-[var(--surface-raised)] text-[var(--text-primary)] shadow-xl backdrop:bg-black/70">
+          <div className="flex items-center justify-between gap-3 px-6 pt-4">
+            <h2 id={mobileProfileTitleId} data-dialog-heading tabIndex={-1} className="text-lg font-bold">Account options</h2>
+            <button type="button" aria-label="Close account options" onClick={() => setMobileProfileOpen(false)}
+              className="grid min-h-11 min-w-11 place-items-center rounded-lg hover:bg-[var(--surface-subtle)]">
+              <X size={20} aria-hidden="true" />
+            </button>
+          </div>
+          <UberProfileDropdown userData={currentUser} handleLogout={handleLogout} isLoggingOut={isLoggingOut}
+            router={router} onClose={() => setMobileProfileOpen(false)} mobile />
+        </AccessibleDialog>
+      )}
 
       <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} />
     </>
+  );
+}
+
+function DrawerLink({ href, current, close, primary, count, countLabel, children }: {
+  href: string; current: string | null; close: () => void; primary?: boolean;
+  count?: number; countLabel?: string; children: React.ReactNode;
+}) {
+  const active = current === href;
+  return (
+    <Link href={href} onClick={close} aria-current={active ? "page" : undefined}
+      className={`flex min-h-11 items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-base font-semibold ${primary
+        ? "bg-[var(--action-bg)] text-[var(--action-fg)]" : active
+        ? "jaatri-nav-active" : "hover:bg-[var(--surface-subtle)]"}`}>
+      <span>{children}</span>
+      {count ? (
+        <>
+          <span className="rounded-full border border-current px-2 text-xs" aria-hidden="true">{count}</span>
+          <span className="sr-only">, {count} {countLabel}</span>
+        </>
+      ) : primary ? <ArrowRight size={16} aria-hidden="true" /> : null}
+    </Link>
   );
 }
 
@@ -784,7 +653,7 @@ function UberProfileDropdown({
               <Star size={12} className="fill-amber-400 text-amber-400" />
               <span>{userData?.rating ? Number(userData.rating).toFixed(1) : "5.0"}</span>
             </div>
-            <span className="text-xs uppercase font-extrabold text-zinc-400 dark:text-[#b3cbd1] tracking-wider">
+            <span className="text-xs uppercase font-extrabold text-[var(--text-secondary)] tracking-wider">
               {userData?.role === "vendor" ? "Partner" : "Rider"}
             </span>
           </div>

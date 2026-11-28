@@ -1,7 +1,6 @@
 "use client";
 
-import { motion } from "framer-motion";
-import { Loader2, Navigation, AlertCircle } from "lucide-react";
+import { Navigation } from "lucide-react";
 
 interface DriverSearchRadarProps {
   countdown: number;
@@ -23,47 +22,23 @@ export default function DriverSearchRadar({
   const vehicleLabel = vehicle.charAt(0).toUpperCase() + vehicle.slice(1);
 
   return (
-    <div className="bg-[var(--surface-subtle)] border border-[var(--border-default)] rounded-[16px] p-6 sm:p-8 text-center max-w-md mx-auto">
-      {/* Animated radar rings */}
-      <div className="relative w-32 h-32 mx-auto mb-6 flex items-center justify-center">
-        <motion.div
-          animate={{ scale: [1, 2], opacity: [0.6, 0] }}
-          transition={{ repeat: Infinity, duration: 2, ease: "easeOut" }}
-          className="absolute inset-0 rounded-full border-2 border-[#123D32] dark:border-[#28664D]"
-        />
-        <motion.div
-          animate={{ scale: [1, 1.5], opacity: [0.8, 0] }}
-          transition={{ repeat: Infinity, duration: 2, delay: 0.5, ease: "easeOut" }}
-          className="absolute inset-0 rounded-full border border-[#123D32] dark:border-[#28664D]"
-        />
-        <div className="w-16 h-16 rounded-full bg-[#123D32] dark:bg-[#28664D] text-white flex items-center justify-center shadow-xl relative z-10">
-          <Navigation size={28} className="animate-pulse" />
-        </div>
+    <section aria-labelledby="driver-search-title" className="mx-auto w-full max-w-md rounded-[16px] border border-[var(--border-default)] bg-[var(--surface-subtle)] p-4 text-center sm:p-6">
+      <div className="mx-auto mb-3 grid size-12 place-items-center rounded-[12px] bg-[var(--action-bg)] text-[var(--action-fg)]">
+        <Navigation size={23} aria-hidden="true" />
       </div>
-
-      <h3 className="text-xl font-black text-[var(--text-primary)] mb-1">Connecting to Nearby {vehicleLabel}...</h3>
-      <p className="text-[var(--text-secondary)] text-xs mb-4">
-        Dispatching your request to the nearest verified drivers.
-      </p>
-
-      {/* Countdown timer pill */}
-      <div className="inline-flex items-center gap-2 bg-[var(--surface-raised)] text-[var(--text-primary)] border border-[var(--border-default)] px-4 py-2 rounded-full text-xs font-bold mb-6">
-        <Loader2 size={14} className="animate-spin text-[#123D32] dark:text-[#D7AC62]" />
-        <span>Search time remaining: {Math.max(0, countdown)}s</span>
-      </div>
-
-      {/* Route summary box */}
-      <div className="bg-[#FAF7F0]/80 dark:bg-[#0B2822]/80 border border-[var(--border-default)] rounded-[12px] p-3.5 mb-6 text-left space-y-2">
-        <div className="flex items-center gap-2">
-          <div className="w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0" />
-          <p className="text-xs text-[var(--text-primary)] truncate">{pickup}</p>
+      <h2 id="driver-search-title" className="text-lg font-semibold">Looking for a driver</h2>
+      <p className="mt-1 text-sm text-[var(--text-secondary)]">We’re sending your {vehicleLabel} request to available drivers.</p>
+      <p className="mt-3 text-sm font-semibold tabular-nums">Search time remaining: {Math.max(0, countdown)}s</p>
+      <dl className="my-4 space-y-2 rounded-[10px] border border-[var(--border-default)] bg-[var(--surface-raised)] p-3 text-left">
+        <div>
+          <dt className="text-xs font-semibold text-[var(--text-secondary)]">Pickup</dt>
+          <dd className="break-words text-sm">{pickup}</dd>
         </div>
-        <div className="flex items-center gap-2">
-          <div className="w-2 h-2 rounded-sm bg-[#E34222] dark:bg-[#E06A50] flex-shrink-0" />
-          <p className="text-xs text-[var(--text-primary)] truncate">{drop}</p>
+        <div>
+          <dt className="text-xs font-semibold text-[var(--text-secondary)]">Destination</dt>
+          <dd className="break-words text-sm">{drop}</dd>
         </div>
-      </div>
-
+      </dl>
       <button
         type="button"
         disabled={cancelling}
@@ -72,6 +47,6 @@ export default function DriverSearchRadar({
       >
         {cancelling ? "Cancelling..." : "Cancel Search"}
       </button>
-    </div>
+    </section>
   );
 }

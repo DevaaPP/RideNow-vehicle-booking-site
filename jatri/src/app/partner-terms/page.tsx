@@ -24,7 +24,7 @@ export default function DriverPartnerTermsPage() {
         {/* 1. Engagement & Nature of Relationship */}
         <section className="space-y-3">
           <h2 className="font-serif text-xl sm:text-2xl text-[var(--text-primary)] flex items-center gap-2">
-            <Car size={20} className="text-[var(--page-accent)]" /> 1. Nature of Relationship
+            <Car aria-hidden="true" size={20} className="text-[var(--page-accent)]" /> 1. Nature of Relationship
           </h2>
           <p className="text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed">
             Under the <strong>Motor Vehicle Aggregator Guidelines 2025</strong>, the relationship between Jaatri and the Driver Partner is that of an independent commercial service provider and digital technology aggregator on a principal-to-principal basis. Nothing in this Agreement shall be construed to create an employment, partnership, or joint venture relationship.
@@ -34,7 +34,7 @@ export default function DriverPartnerTermsPage() {
         {/* 2. Mandatory Document Compliance */}
         <section className="space-y-4">
           <h2 className="font-serif text-xl sm:text-2xl text-[var(--text-primary)] flex items-center gap-2">
-            <FileCheck size={20} className="text-[var(--page-accent)]" /> 2. Driver & Vehicle Onboarding Verification
+            <FileCheck aria-hidden="true" size={20} className="text-[var(--page-accent)]" /> 2. Driver & Vehicle Onboarding Verification
           </h2>
           <p className="text-sm sm:text-base text-[var(--text-secondary)]">
             Before accepting ride dispatches on the Platform, the Driver Partner must submit and maintain valid statutory documents:
@@ -65,7 +65,7 @@ export default function DriverPartnerTermsPage() {
         {/* 3. Fare Split, Commission & Payouts */}
         <section className="space-y-4">
           <h2 className="font-serif text-xl sm:text-2xl text-[var(--text-primary)] flex items-center gap-2">
-            <Percent size={20} className="text-[var(--page-accent)]" /> 3. Fare Split & Commission Ledger
+            <Percent aria-hidden="true" size={20} className="text-[var(--page-accent)]" /> 3. Fare Split & Commission Ledger
           </h2>
           <p className="text-sm sm:text-base text-[var(--text-secondary)]">
             In compliance with the 2025 aggregator economics standards:
@@ -101,7 +101,7 @@ export default function DriverPartnerTermsPage() {
         {/* 4. Safety & Standards */}
         <section className="space-y-3">
           <h2 className="font-serif text-xl sm:text-2xl text-[var(--text-primary)] flex items-center gap-2">
-            <ShieldCheck size={20} className="text-[var(--page-accent)]" /> 4. Safety & Operating Standards
+            <ShieldCheck aria-hidden="true" size={20} className="text-[var(--page-accent)]" /> 4. Safety & Operating Standards
           </h2>
           <ul className="list-disc list-inside space-y-1.5 text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed">
             <li><strong>Zero Tolerance on Intoxication:</strong> Operating a vehicle under the influence of alcohol or drugs results in immediate permanent ban and criminal referral.</li>
@@ -113,7 +113,7 @@ export default function DriverPartnerTermsPage() {
         {/* 5. Suspension & Deactivation */}
         <section className="space-y-3">
           <h2 className="font-serif text-xl sm:text-2xl text-[var(--text-primary)] flex items-center gap-2">
-            <AlertTriangle size={20} className="text-[var(--policy-danger)]" /> 5. Suspension, Deactivation & Appeals
+            <AlertTriangle aria-hidden="true" size={20} className="text-[var(--policy-danger)]" /> 5. Suspension, Deactivation & Appeals
           </h2>
           <p className="text-sm sm:text-base text-[var(--text-secondary)]">
             Driver accounts may be temporarily suspended or permanently deactivated for:

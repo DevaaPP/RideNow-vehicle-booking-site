@@ -24,7 +24,7 @@ export default function TermsAndConditionsPage() {
         {/* 1. Acceptance & Eligibility */}
         <section className="space-y-3">
           <h2 className="font-serif text-xl sm:text-2xl text-[var(--text-primary)] flex items-center gap-2">
-            <CheckCircle2 size={20} className="text-[var(--page-accent)]" /> 1. Acceptance & Eligibility
+            <CheckCircle2 aria-hidden="true" size={20} className="text-[var(--page-accent)]" /> 1. Acceptance & Eligibility
           </h2>
           <p className="text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed">
             By accessing or using Jaatri (&ldquo;Platform&rdquo;), you confirm that you are at least 18 years of age and legally competent to enter into a binding contract under the Indian Contract Act, 1872. If you book a ride on behalf of another individual or family contact, you confirm that you have obtained their authorization.
@@ -34,7 +34,7 @@ export default function TermsAndConditionsPage() {
         {/* 2. Platform Role as an Aggregator */}
         <section className="space-y-3">
           <h2 className="font-serif text-xl sm:text-2xl text-[var(--text-primary)] flex items-center gap-2">
-            <Shield size={20} className="text-[var(--page-accent)]" /> 2. Aggregator Intermediary Role
+            <Shield aria-hidden="true" size={20} className="text-[var(--page-accent)]" /> 2. Aggregator Intermediary Role
           </h2>
           <p className="text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed">
             Jaatri operates as an electronic marketplace and aggregator under the <strong>Motor Vehicle Aggregator Guidelines, 2025</strong> and an intermediary under Section 79 of the Information Technology Act, 2000. Jaatri connects passengers with independent third-party commercial vehicle operators. Drivers are independent contractors and not direct employees of Jaatri.
@@ -44,7 +44,7 @@ export default function TermsAndConditionsPage() {
         {/* 3. Fare Structure & Transparency */}
         <section className="space-y-4">
           <h2 className="font-serif text-xl sm:text-2xl text-[var(--text-primary)] flex items-center gap-2">
-            <CreditCard size={20} className="text-[var(--page-accent)]" /> 3. Fare Calculation & Transparency
+            <CreditCard aria-hidden="true" size={20} className="text-[var(--page-accent)]" /> 3. Fare Calculation & Transparency
           </h2>
           <p className="text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed">
             Under Section 13 of the Motor Vehicle Aggregator Guidelines 2025, Jaatri provides upfront fare disclosure before booking confirmation. Fares are calculated dynamically based on:
@@ -75,7 +75,7 @@ export default function TermsAndConditionsPage() {
         {/* 4. Payment Modes */}
         <section className="space-y-3">
           <h2 className="font-serif text-xl sm:text-2xl text-[var(--text-primary)] flex items-center gap-2">
-            <CreditCard size={20} className="text-[var(--page-accent)]" /> 4. Payment Methods & Wallet
+            <CreditCard aria-hidden="true" size={20} className="text-[var(--page-accent)]" /> 4. Payment Methods & Wallet
           </h2>
           <p className="text-sm sm:text-base text-[var(--text-secondary)]">The Customer may settle ride fares through:</p>
           <ul className="list-disc list-inside space-y-1.5 text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed">
@@ -88,7 +88,7 @@ export default function TermsAndConditionsPage() {
         {/* 5. Conduct & Safety */}
         <section className="space-y-3">
           <h2 className="font-serif text-xl sm:text-2xl text-[var(--text-primary)] flex items-center gap-2">
-            <Ban size={20} className="text-[var(--policy-danger)]" /> 5. Prohibited Conduct & Safety
+            <Ban aria-hidden="true" size={20} className="text-[var(--policy-danger)]" /> 5. Prohibited Conduct & Safety
           </h2>
           <p className="text-sm sm:text-base text-[var(--text-secondary)]">Customers and drivers must adhere to safety norms:</p>
           <ul className="list-disc list-inside space-y-1.5 text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed">
@@ -101,7 +101,7 @@ export default function TermsAndConditionsPage() {
         {/* 6. Dispute Resolution */}
         <section className="space-y-3">
           <h2 className="font-serif text-xl sm:text-2xl text-[var(--text-primary)] flex items-center gap-2">
-            <Scale size={20} className="text-[var(--page-accent)]" /> 6. Dispute Resolution & Governing Law
+            <Scale aria-hidden="true" size={20} className="text-[var(--page-accent)]" /> 6. Dispute Resolution & Governing Law
           </h2>
           <p className="text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed">
             These Terms are governed by the laws of the Republic of India. Any disputes arising out of or in connection with the Platform shall be subject to the exclusive jurisdiction of the competent courts in Guwahati, Assam.

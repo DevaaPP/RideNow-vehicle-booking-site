@@ -49,24 +49,24 @@ interface ReferralDashboardData {
   }>;
 }
 
-export default function ReferralShareCard() {
+export default function ReferralShareCard({ initialCode = "" }: { initialCode?: string }) {
   const [data, setData] = useState<ReferralDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [copied, setCopied] = useState(false);
-  const [inputCode, setInputCode] = useState("");
+  const [copyNotice, setCopyNotice] = useState("");
+  const [loadError, setLoadError] = useState(false);
+  const [inputCode, setInputCode] = useState(initialCode);
   const [claiming, setClaiming] = useState(false);
   const [claimMessage, setClaimMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   const fetchReferralData = async () => {
     try {
+      setLoadError(false);
       const res = await fetch("/api/user/referral");
-      if (res.ok) {
-        const json = await res.json();
-        if (json.success) {
-          setData(json);
-        }
-      }
+      const json = await res.json();
+      if (!res.ok || !json.success || !json.monthlyAllowance || !json.stats) throw new Error("Referral rewards unavailable");
+      setData(json);
     } catch (err) {
+      setLoadError(true);
       console.error("Failed to load referral data:", err);
     } finally {
       setLoading(false);
@@ -80,21 +80,10 @@ export default function ReferralShareCard() {
   const handleCopy = async () => {
     if (!data?.referralCode) return;
     try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(data.referralCode);
-      } else {
-        const textArea = document.createElement("textarea");
-        textArea.value = data.referralCode;
-        document.body.appendChild(textArea);
-        textArea.select();
-        document.execCommand("copy");
-        document.body.removeChild(textArea);
-      }
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
+      await navigator.clipboard.writeText(data.referralCode);
+      setCopyNotice("Code copied.");
     } catch {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
+      setCopyNotice("Could not copy automatically. Select and copy the code shown above.");
     }
   };
 
@@ -103,7 +92,7 @@ export default function ReferralShareCard() {
     const text = encodeURIComponent(
       `Hey! Use my Jaatri invite code *${data.referralCode}* to get ₹${data.stats.refereeDiscount} off your first ride (min fare ₹${data.stats.minFareRequired}). Book toto, autos, bikes & cabs easily here: ${data.shareUrl}`
     );
-    window.open(`https://wa.me/?text=${text}`, "_blank");
+    window.open(`https://wa.me/?text=${text}`, "_blank", "noopener,noreferrer");
   };
 
   const handleClaimCode = async (e: React.FormEvent) => {
@@ -139,9 +128,9 @@ export default function ReferralShareCard() {
     }
   };
 
-  if (loading) {
+  if (loading && !data) {
     return (
-      <div className="w-full bg-[#FAF7F0] dark:bg-[#10251C] border border-[#E5DEC9] dark:border-[#1E3A2F] rounded-[14px] p-6 shadow-sm flex items-center justify-center min-h-[220px]">
+      <div role="status" className="w-full bg-[#FAF7F0] dark:bg-[#10251C] border border-[#E5DEC9] dark:border-[#1E3A2F] rounded-[14px] p-6 shadow-sm flex items-center justify-center min-h-[220px]">
         <div className="flex flex-col items-center gap-2 text-[#123D32] dark:text-[#52B788]">
           <Loader2 className="w-7 h-7 animate-spin" />
           <span className="text-xs font-medium">Loading Referral Rewards...</span>
@@ -150,11 +139,17 @@ export default function ReferralShareCard() {
     );
   }
 
-  if (!data) return null;
+  if (!data) return loadError ? (
+    <div className="rounded-[14px] border border-[var(--border-default)] bg-[var(--surface-raised)] p-5">
+      <p role="alert" className="text-sm font-semibold">Could not load referral rewards.</p>
+      <button type="button" onClick={() => { setLoading(true); fetchReferralData(); }}
+        className="min-h-11 text-sm font-semibold underline underline-offset-4">Try again</button>
+    </div>
+  ) : null;
 
   const monthlyCompleted = data.monthlyAllowance.completedThisMonth;
   const maxMonthly = data.monthlyAllowance.maxMonthly;
-  const progressPercent = Math.min(100, Math.round((monthlyCompleted / maxMonthly) * 100));
+  const progressPercent = maxMonthly > 0 ? Math.max(0, Math.min(100, Math.round((monthlyCompleted / maxMonthly) * 100))) : 0;
 
   return (
     <div className="w-full bg-[#FAF7F0] dark:bg-[#10251C] border border-[#E5DEC9] dark:border-[#1E3A2F] rounded-[14px] p-5 sm:p-6 shadow-sm transition-all space-y-6">
@@ -209,20 +204,10 @@ export default function ReferralShareCard() {
             <button
               onClick={handleCopy}
               type="button"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] text-xs font-semibold bg-[#E7E0CE] dark:bg-[#1B352A] hover:bg-[#DDD5BF] dark:hover:bg-[#234335] text-[#10251C] dark:text-[#F7F1E5] transition-colors min-h-[38px]"
-              aria-label={copied ? "Copied! Referral code" : "Copy referral code"}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] text-xs font-semibold bg-[#E7E0CE] dark:bg-[#1B352A] hover:bg-[#DDD5BF] dark:hover:bg-[#234335] text-[#10251C] dark:text-[#F7F1E5] transition-colors min-h-11"
+              aria-label="Copy referral code"
             >
-              {copied ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-[#046a38] dark:text-[#91f2ce]" />
-                  <span>Copied!</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="w-3.5 h-3.5" />
-                  <span>Copy</span>
-                </>
-              )}
+              <Copy className="size-3.5" aria-hidden="true" /> Copy
             </button>
           </div>
 
@@ -235,6 +220,7 @@ export default function ReferralShareCard() {
             <span>Share via WhatsApp</span>
           </button>
         </div>
+        <p role="status" className={copyNotice ? "text-xs text-[var(--text-secondary)]" : "sr-only"}>{copyNotice}</p>
       </div>
 
       {/* Monthly Cap Progress (Max 5/month) */}
@@ -248,7 +234,7 @@ export default function ReferralShareCard() {
             {progressPercent}%
           </span>
         </div>
-        <div className="w-full bg-[#E5DEC9] dark:bg-[#173026] h-2.5 rounded-full overflow-hidden">
+        <div role="progressbar" aria-label="Monthly referral progress" aria-valuemin={0} aria-valuenow={progressPercent} aria-valuemax={100} className="w-full bg-[#E5DEC9] dark:bg-[#173026] h-2.5 rounded-full overflow-hidden">
           <div
             className="bg-[#046A38] dark:bg-[#52B788] h-full rounded-full transition-all duration-500 ease-out"
             style={{ width: `${progressPercent}%` }}
@@ -284,7 +270,7 @@ export default function ReferralShareCard() {
               className="px-4 py-2 rounded-[10px] text-sm font-semibold bg-[#123D32] hover:bg-[#0D3027] text-white disabled:opacity-50 disabled:cursor-not-allowed transition-colors shrink-0 min-h-[44px] flex items-center justify-center gap-1.5"
             >
               {claiming ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
+                <><Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" /> Applying…</>
               ) : (
                 <>
                   <span>Apply</span>
@@ -294,8 +280,11 @@ export default function ReferralShareCard() {
             </button>
           </div>
 
+        </form>
+      )}
+
           {claimMessage && (
-            <div
+            <div role={claimMessage.type === "success" ? "status" : "alert"}
               className={`p-3 rounded-[8px] text-xs flex items-center gap-2 ${
                 claimMessage.type === "success"
                   ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
@@ -310,8 +299,6 @@ export default function ReferralShareCard() {
               <span>{claimMessage.text}</span>
             </div>
           )}
-        </form>
-      )}
 
       {/* My Active First-Ride Benefit Status */}
       {data.myReferralStatus && (

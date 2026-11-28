@@ -5,7 +5,7 @@ import styles from "@/shared/components/public/public-page.module.css";
 const faqs = [
   {
     q: "How do I book a ride on Jaatri?",
-    a: "Visit the Ride / Book page, enter your pickup and drop locations using our Assam-wide autocomplete, select your desired vehicle category (from Scooty to Car Premier or Cargo Freight), and confirm your booking. Upfront fares and driver distance are displayed transparently before confirmation.",
+    a: "In the trip planner, enter your pickup and destination, then choose a ride type. Review the fare and payment method before requesting your ride.",
   },
   {
     q: "What payment methods are supported?",
@@ -21,11 +21,11 @@ const faqs = [
   },
   {
     q: "How are trip fares calculated?",
-    a: "Fares are calculated strictly based on upfront distance (in km), estimated duration, vehicle category base fare, and applicable statutory highway tolls. Jaatri eliminates opaque surge pricing algorithms to maintain honest fares for riders and drivers.",
+    a: "Your quote shows an estimated total for the route and ride type. In checkout, open the fare breakdown to see the charges included in your quote before requesting a ride.",
   },
   {
     q: "How can vehicle owners and drivers partner with Jaatri?",
-    a: "Navigate to 'Drive with Jaatri' or /partner/onboard. Submit your vehicle registration (RC), commercial permit, driving license, and bank account for direct daily payouts. Our verification team approves profiles within 24 to 48 hours.",
+    a: "Choose Drive with Jaatri. The application lists the vehicle details, documents and bank information you need for each step.",
   },
   {
     q: "What should I do if I forget an item in a Jaatri vehicle?",
@@ -44,14 +44,14 @@ export default function FAQPage() {
         Answers on booking a ride, paying for it, and driving with Jaatri.
       </PublicHeading>
       <div className={styles.detailLayout}>
-        <div className={styles.faqList} aria-label="Common questions">
+        <section className={styles.faqList} aria-label="Common questions">
           {faqs.map(({ q, a }, index) => (
             <details key={q} name="faq" open={index === 0 ? true : undefined} className={styles.faqItem}>
               <summary>{q}<ChevronDown size={19} aria-hidden="true" /></summary>
               <p>{a}</p>
             </details>
           ))}
-        </div>
+        </section>
         <aside className={styles.detailPanel} aria-labelledby="faq-help">
           <p className={styles.kicker}>Jaatri Care</p>
           <h2 className={`${styles.sectionTitle} mt-2`} id="faq-help">Still need a hand?</h2>

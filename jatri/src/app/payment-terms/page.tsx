@@ -25,7 +25,7 @@ export default function PaymentTermsPage() {
         {/* 1. Passenger Payment Methods */}
         <section className="space-y-4">
           <h2 className="font-serif text-xl sm:text-2xl text-[var(--text-primary)] flex items-center gap-2">
-            <CreditCard size={20} className="text-[var(--page-accent)]" /> 1. Customer Payment Methods
+            <CreditCard aria-hidden="true" size={20} className="text-[var(--page-accent)]" /> 1. Customer Payment Methods
           </h2>
           <p className="text-sm sm:text-base text-[var(--text-secondary)]">
             Jaatri supports multiple secure payment mechanisms for passenger convenience:
@@ -61,7 +61,7 @@ export default function PaymentTermsPage() {
         {/* 2. Customer Wallet Architecture */}
         <section className="space-y-4">
           <h2 className="font-serif text-xl sm:text-2xl text-[var(--text-primary)] flex items-center gap-2">
-            <Wallet size={20} className="text-[var(--page-accent)]" /> 2. Customer Wallet Terms
+            <Wallet aria-hidden="true" size={20} className="text-[var(--page-accent)]" /> 2. Customer Wallet Terms
           </h2>
           <p className="text-sm sm:text-base text-[var(--text-secondary)]">
             The Jaatri Customer Wallet is a closed-loop digital instrument issued by Jaatri Mobility Technologies Pvt. Ltd.:
@@ -77,7 +77,7 @@ export default function PaymentTermsPage() {
         {/* 3. Driver Earnings & Split */}
         <section className="space-y-4">
           <h2 className="font-serif text-xl sm:text-2xl text-[var(--text-primary)] flex items-center gap-2">
-            <Percent size={20} className="text-[var(--page-accent)]" /> 3. Fare Split & Aggregator Commission
+            <Percent aria-hidden="true" size={20} className="text-[var(--page-accent)]" /> 3. Fare Split & Aggregator Commission
           </h2>
           <p className="text-sm sm:text-base text-[var(--text-secondary)]">
             In compliance with the <strong>Motor Vehicle Aggregator Guidelines, 2025 (Clause 13)</strong>, Jaatri enforces fair driver remuneration:
@@ -109,7 +109,7 @@ export default function PaymentTermsPage() {
         {/* 4. Driver Partner Bank Payouts */}
         <section className="space-y-4">
           <h2 className="font-serif text-xl sm:text-2xl text-[var(--text-primary)] flex items-center gap-2">
-            <Building2 size={20} className="text-[var(--page-accent)]" /> 4. Driver Partner Bank Settlements
+            <Building2 aria-hidden="true" size={20} className="text-[var(--page-accent)]" /> 4. Driver Partner Bank Settlements
           </h2>
           <ul className="list-disc pl-5 space-y-2 text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed">
             <li><strong>Verified Account Only:</strong> Withdrawals are routed strictly to the bank account or UPI VPA verified during the driver partner&apos;s Video KYC onboarding under <Link href="/partner/onboard/bank" className="text-[var(--page-accent)] font-bold underline">Partner Banking Details</Link>.</li>
@@ -122,7 +122,7 @@ export default function PaymentTermsPage() {
         {/* 5. Statutory Tax Compliance */}
         <section className="space-y-4">
           <h2 className="font-serif text-xl sm:text-2xl text-[var(--text-primary)] flex items-center gap-2">
-            <Receipt size={20} className="text-[var(--page-accent)]" /> 5. GST & Statutory Levies
+            <Receipt aria-hidden="true" size={20} className="text-[var(--page-accent)]" /> 5. GST & Statutory Levies
           </h2>
           <p className="text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed">
             In compliance with <strong>Section 9(5) of the Central Goods and Services Tax (CGST) Act, 2017</strong>, electronic commerce operators providing passenger transport services are required to discharge applicable GST on behalf of driver partners.
@@ -137,7 +137,7 @@ export default function PaymentTermsPage() {
         {/* 6. Disputes & Queries */}
         <section className="space-y-3">
           <h2 className="font-serif text-xl sm:text-2xl text-[var(--text-primary)] flex items-center gap-2">
-            <HelpCircle size={20} className="text-[var(--page-accent)]" /> 6. Payment Support & Disputes
+            <HelpCircle aria-hidden="true" size={20} className="text-[var(--page-accent)]" /> 6. Payment Support & Disputes
           </h2>
           <p className="text-sm sm:text-base text-[var(--text-secondary)]">
             For disputed fares, bank gateway drops where amount was debited but ride was not booked, or driver payout inquiries:

@@ -47,11 +47,13 @@
 | Route | Page File | Access Requirement | Purpose |
 |---|---|---|---|
 | `/partner` | Redirects in `proxy.ts` | Any User | If vendor -> `/partners/dashboard`; Else -> `/partner/onboard/vehicle` |
+| `/partner/onboard` | `src/app/partner/onboard/page.tsx` | Registration introduction | Shows setup requirements before any information is collected |
 | `/partner/onboard/vehicle` | `src/app/partner/onboard/vehicle/page.tsx` | Logged In (Step 1) | Vehicle registration (number, model, category, RC) |
-| `/partner/onboard/documents` | `src/app/partner/onboard/documents/page.tsx` | Logged In (Step 2) | Document upload (DL, Aadhaar, Insurance, Fitness) |
+| `/partner/onboard/documents` | `src/app/partner/onboard/documents/page.tsx` | Logged In (Step 2) | Manual document upload (photo, DL, vehicle RC, insurance; optional additional files) |
 | `/partner/onboard/bank` | `src/app/partner/onboard/bank/page.tsx` | Logged In (Step 3) | Bank account details & UPI VPA for payouts |
 | `/video-kyc/[roomId]` | `src/app/video-kyc/[roomId]/page.tsx` | Logged In Partner | WebRTC video KYC verification with admin |
 | `/partners/dashboard` | `src/app/partners/dashboard/page.tsx` | Role: `vendor` or `admin` | Driver partner console, duty toggle (online/offline), wallet, incoming requests |
+| `/partner/pending-requests` | `src/app/partner/pending-requests/page.tsx` | Role: `vendor` or `admin` | Review available offers and recover from a failed refresh or unconfirmed response |
 | `/partner/active-ride` | `src/app/partner/active-ride/page.tsx` | Role: `vendor` or `admin` | Driver turn-by-turn navigation, pickup/drop OTP entry, ride actions |
 | `/partner/bookings` | `src/app/partner/bookings/page.tsx` | Role: `vendor` or `admin` | Driver completed trips and earnings breakdown |
 | `/partner/wallet` | `src/app/partner/wallet/page.tsx` | Role: `vendor` or `admin` | Driver ledger, platform commission dues, 1-tap dues settlement |

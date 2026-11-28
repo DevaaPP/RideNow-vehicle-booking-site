@@ -97,14 +97,12 @@ export async function POST(req: NextRequest) {
     // Dispatch OTP via OTPService (WhatsApp or SMS)
     const sendResult = await otpService.dispatch(tenDigits, otp, selectedChannel);
 
-    const channelName = selectedChannel === "sms" ? "SMS" : "WhatsApp";
+    const channelName = sendResult.channel === "sms" ? "SMS" : "WhatsApp";
 
     if (!sendResult.success && process.env.NODE_ENV === "production") {
       return NextResponse.json(
         {
-          error: `Failed to deliver verification code via ${channelName}. Please try again or switch channels.`,
-          channel: selectedChannel,
-          details: sendResult.error,
+          error: "We couldn’t send a verification code. Check your number and try again.",
         },
         { status: 503 }
       );
@@ -117,7 +115,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      channel: selectedChannel,
+      channel: sendResult.channel,
       message: `Verification OTP sent via ${channelName} to +91 ${tenDigits}`,
       devOtp, // strictly development only
       info: sendResult.error ? `${channelName} API note: ${sendResult.error}` : undefined,

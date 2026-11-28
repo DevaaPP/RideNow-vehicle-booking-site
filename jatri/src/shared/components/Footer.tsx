@@ -37,7 +37,7 @@ export default function Footer() {
           </Link>
           <p className="my-3 text-[26px] leading-tight tracking-tight [font-family:var(--font-serif)]"><LocalizedText id="footer.tagline" fallback="More than a ride." /></p>
           <p className="max-w-68 text-sm leading-relaxed text-[#d8e4d8]"><LocalizedText id="footer.aboutText" fallback="Assam's local mobility platform for everyday journeys, vehicle rentals and deliveries." /></p>
-          <Link href="/partner/onboard/vehicle" className="mt-4 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-[#aaf5da] hover:underline">
+          <Link href="/partner/onboard" className="mt-4 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-[#aaf5da] hover:underline">
             <LocalizedText id="footer.becomePartner" fallback="Become a partner" /> <ArrowUpRight size={15} aria-hidden />
           </Link>
         </div>

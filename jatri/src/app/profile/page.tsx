@@ -32,11 +32,13 @@ import {
   CheckCircle2,
   LogOut,
 } from "lucide-react";
+import AccessibleDialog from "@/shared/components/AccessibleDialog";
 import RiderPageHead from "@/features/rider/components/RiderPageHead";
 import Nav from "@/shared/components/Nav";
 import Footer from "@/shared/components/Footer";
 import { useTranslation } from "@/context/LanguageContext";
 import { validateStudentEmail } from "@/lib/studentVerification";
+import { normalizeIndianMobile } from "@/lib/phoneVerificationPrompt";
 import { useSession } from "next-auth/react";
 import AuthModal from "@/features/auth/components/AuthModal";
 import { performFastSignOut } from "@/lib/authLogout";
@@ -52,6 +54,7 @@ export default function ProfilePage() {
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState("");
   const [showAuthModal, setShowAuthModal] = useState(false);
 
   /* ── WOMEN'S SAFETY MATCHING STATE ── */
@@ -93,6 +96,8 @@ export default function ProfilePage() {
   const [memberEmail, setMemberEmail] = useState("");
   const [addingMember, setAddingMember] = useState(false);
   const [familyMsg, setFamilyMsg] = useState<string | null>(null);
+  const [familyError, setFamilyError] = useState("");
+  const [updatingBilling, setUpdatingBilling] = useState(false);
 
   /* ── SIGN OUT STATE ── */
   const [isSigningOut, setIsSigningOut] = useState(false);
@@ -287,7 +292,8 @@ export default function ProfilePage() {
 
   const handleAddMember = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!memberName.trim()) return;
+    if (addingMember || !memberName.trim()) return;
+    setFamilyError("");
     try {
       setAddingMember(true);
       const res = await axios.post("/api/user/family/member", {
@@ -304,9 +310,11 @@ export default function ProfilePage() {
         setShowAddMember(false);
         setFamilyMsg("Member added successfully");
         setTimeout(() => setFamilyMsg(null), 3000);
+      } else {
+        setFamilyError(res.data.message || "Could not add the member. Check the details and try again.");
       }
     } catch (err: any) {
-      alert(err.response?.data?.message || "Failed to add member");
+      setFamilyError(err.response?.data?.message || "Could not add the member. Please try again.");
     } finally {
       setAddingMember(false);
     }
@@ -314,44 +322,51 @@ export default function ProfilePage() {
 
   const handleRemoveMember = async (memberId: string) => {
     if (!confirm("Are you sure you want to remove this family member?")) return;
+    setFamilyError("");
     try {
       const res = await axios.delete(`/api/user/family/member?memberId=${memberId}`);
       if (res.data.success) {
         setFamily(res.data.family);
       }
     } catch (err: any) {
-      alert("Failed to remove member");
+      setFamilyError("Could not remove the member. Please try again.");
     }
   };
 
   const handleToggleCentralBilling = async () => {
-    if (!family) return;
+    if (!family || updatingBilling) return;
     const nextVal = !family.sharedPaymentEnabled;
+    setUpdatingBilling(true);
+    setFamilyError("");
     try {
       const res = await axios.post("/api/user/family", {
         sharedPaymentEnabled: nextVal,
       });
       if (res.data.success) {
         setFamily(res.data.family);
+        setFamilyMsg(nextVal ? "Central billing enabled." : "Central billing disabled.");
+      } else {
+        setFamilyError("Could not change central billing. Please try again.");
       }
-    } catch (err) {
-      console.error(err);
+    } catch {
+      setFamilyError("Could not change central billing. Please try again.");
+    } finally {
+      setUpdatingBilling(false);
     }
   };
 
   useEffect(() => {
-    if (userData) {
-      setName(userData.name || "");
-    }
-  }, [userData]);
+    setName(userData?.name || "");
+  }, [userData?.name]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (saving || !name.trim()) return;
 
     try {
       setSaving(true);
       setSaved(false);
+      setSaveError("");
       const res = await axios.patch("/api/me", {
         name: name.trim(),
       });
@@ -363,7 +378,7 @@ export default function ProfilePage() {
       }
     } catch (err) {
       console.error(err);
-      alert("Failed to save profile changes");
+      setSaveError("Could not save your profile. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -433,12 +448,13 @@ export default function ProfilePage() {
             <div className="space-y-4">
               {/* Name field */}
               <div>
-                <label className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-widest block mb-2">Display Name</label>
+                <label htmlFor="profile-display-name" className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-widest block mb-2">Display Name</label>
                 <div className="flex items-center gap-3 bg-white dark:bg-[#142238] border border-[var(--border-default)] rounded-[8px] px-4 py-3 focus-within:border-[#142238] dark:focus-within:border-[#365671] focus-within:ring-2 focus-within:ring-[#142238]/10 transition-all">
                   <User size={16} className="text-[var(--text-secondary)] shrink-0" />
                   <input
                     type="text"
                     required
+                    id="profile-display-name" autoComplete="name"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Enter your name"
@@ -479,11 +495,12 @@ export default function ProfilePage() {
               </div>
             </div>
 
+            {saveError && <p role="alert" className="text-sm font-semibold">{saveError}</p>}
             {/* Save Button */}
             <div className="pt-2 flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-3">
               <AnimatePresence>
                 {saved && (
-                  <motion.span
+                  <motion.span role="status"
                     initial={{ opacity: 0, x: 8 }}
                     animate={{ opacity: 1, x: 0 }}
                     exit={{ opacity: 0 }}
@@ -832,7 +849,7 @@ export default function ProfilePage() {
 
               <button
                 type="button"
-                onClick={() => setShowAddMember(!showAddMember)}
+                aria-expanded={showAddMember} onClick={() => setShowAddMember(!showAddMember)}
                 className="min-h-[44px] inline-flex items-center justify-center gap-1.5 text-xs font-bold text-white bg-[#142238] hover:bg-[#101c2f] dark:bg-[#365671] dark:hover:bg-[#406780] px-4 py-2.5 rounded-[8px] transition w-full sm:w-auto cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#213650] focus-visible:ring-offset-2"
               >
                 <UserPlus size={14} /> {showAddMember ? "Cancel" : "Add Member"}
@@ -853,13 +870,16 @@ export default function ProfilePage() {
               <button
                 type="button"
                 onClick={handleToggleCentralBilling}
-                role="switch" aria-checked={Boolean(family?.sharedPaymentEnabled)} aria-label="Central billing"
+                role="switch" aria-checked={Boolean(family?.sharedPaymentEnabled)} aria-label="Centralized family billing"
+                disabled={!family || updatingBilling} aria-busy={updatingBilling}
                 className={`w-11 h-6 rounded-full transition-colors flex items-center p-0.5 cursor-pointer ${family?.sharedPaymentEnabled ? "bg-[#142238] dark:bg-[#365671] justify-end" : "bg-[#b3c8ca] dark:bg-[#435e76] justify-start"}`}
               >
                 <div className="w-5 h-5 rounded-full bg-white shadow-md" />
               </button>
             </div>
 
+            {familyError && <p role="alert" className="text-sm font-semibold">{familyError}</p>}
+            <p role="status" className={familyMsg || updatingBilling ? "text-sm text-[var(--text-secondary)]" : "sr-only"}>{updatingBilling ? "Updating central billing…" : familyMsg}</p>
             {/* Inline Add Member Form */}
             <AnimatePresence>
               {showAddMember && (
@@ -872,7 +892,9 @@ export default function ProfilePage() {
                 >
                   <p className="text-xs font-bold uppercase text-[var(--text-primary)] tracking-wider">Add Family Member</p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <input
+                    <div className="min-w-0">
+                      <label htmlFor="family-name" className="mb-1 block text-xs font-medium">Full name (required)</label>
+                    <input id="family-name"
                       type="text"
                       required
                       placeholder="Full Name *"
@@ -880,7 +902,10 @@ export default function ProfilePage() {
                       onChange={e => setMemberName(e.target.value)}
                       className="w-full bg-white dark:bg-[#142238] border border-[var(--border-default)] rounded-[8px] px-3.5 py-2.5 text-xs text-[var(--text-primary)] placeholder:text-[#4d6374]/60 dark:placeholder:text-[#b3cbd1]/40 outline-none focus:border-[#142238] dark:focus:border-[#365671]"
                     />
-                    <select
+                    </div>
+                    <div className="min-w-0">
+                      <label htmlFor="family-relationship" className="mb-1 block text-xs font-medium">Relationship</label>
+                    <select id="family-relationship"
                       value={memberRelation}
                       onChange={e => setMemberRelation(e.target.value)}
                       className="w-full bg-white dark:bg-[#142238] border border-[var(--border-default)] rounded-[8px] px-3.5 py-2.5 text-xs text-[var(--text-primary)] outline-none focus:border-[#142238] dark:focus:border-[#365671] font-medium"
@@ -891,20 +916,27 @@ export default function ProfilePage() {
                       <option value="Sibling" className="dark:bg-[#142238]">Sibling</option>
                       <option value="Other" className="dark:bg-[#142238]">Other</option>
                     </select>
-                    <input
+                    </div>
+                    <div className="min-w-0">
+                      <label htmlFor="family-phone" className="mb-1 block text-xs font-medium">Mobile number (optional)</label>
+                    <input id="family-phone"
                       type="tel"
                       placeholder="Mobile Number (Optional)"
                       value={memberPhone}
-                      onChange={e => setMemberPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
+                      onChange={e => setMemberPhone(normalizeIndianMobile(e.target.value))}
                       className="w-full bg-white dark:bg-[#142238] border border-[var(--border-default)] rounded-[8px] px-3.5 py-2.5 text-xs text-[var(--text-primary)] placeholder:text-[#4d6374]/60 dark:placeholder:text-[#b3cbd1]/40 outline-none focus:border-[#142238] dark:focus:border-[#365671]"
                     />
-                    <input
+                    </div>
+                    <div className="min-w-0">
+                      <label htmlFor="family-email" className="mb-1 block text-xs font-medium">Email address (optional)</label>
+                    <input id="family-email"
                       type="email"
                       placeholder="Email Address (Optional)"
                       value={memberEmail}
                       onChange={e => setMemberEmail(e.target.value)}
                       className="w-full bg-white dark:bg-[#142238] border border-[var(--border-default)] rounded-[8px] px-3.5 py-2.5 text-xs text-[var(--text-primary)] placeholder:text-[#4d6374]/60 dark:placeholder:text-[#b3cbd1]/40 outline-none focus:border-[#142238] dark:focus:border-[#365671]"
                     />
+                    </div>
                   </div>
                   <div className="flex justify-end gap-2 pt-1">
                     <button
@@ -1061,24 +1093,18 @@ export default function ProfilePage() {
         )}
 
         {/* 🗑️ ACCOUNT DELETION CONFIRMATION MODAL */}
-        <AnimatePresence>
-          {showDeleteModal && (
-            <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs">
-              <motion.div
-                initial={{ opacity: 0, scale: 0.95, y: 10 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.95, y: 10 }}
-                className="bg-[var(--surface-raised)] rounded-[16px] p-6 sm:p-7 w-full max-w-md shadow-2xl border border-[var(--border-default)] relative overflow-hidden"
-              >
+        {showDeleteModal && (
+          <AccessibleDialog labelledBy="profile-delete-title" onClose={() => setShowDeleteModal(false)}
+            className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-1.5rem)] max-w-md overflow-y-auto rounded-[16px] border border-[var(--border-interactive)] bg-[var(--surface-raised)] p-5 text-[var(--text-primary)] shadow-2xl backdrop:bg-black/70 sm:p-7">
                 <div className="flex items-center justify-between pb-4 border-b border-[#b3c8ca]/60 dark:border-[#4e697f] mb-4">
                   <div className="flex items-center gap-2.5">
                     <div className="w-9 h-9 rounded-[8px] bg-rose-100 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 flex items-center justify-center">
                       <Trash2 size={20} />
                     </div>
                     <div>
-                      <h3 className="text-base font-bold text-[var(--text-primary)] leading-tight">
+                      <h2 id="profile-delete-title" data-dialog-heading tabIndex={-1} className="text-base font-bold text-[var(--text-primary)] leading-tight">
                         Confirm Account Erasure
-                      </h3>
+                      </h2>
                       <p className="text-[11px] text-[var(--text-secondary)] font-semibold">
                         Permanent Action under DPDP Act, 2023
                       </p>
@@ -1097,12 +1123,12 @@ export default function ProfilePage() {
                 {deleteError && (
                   <div className="mb-4 p-3 rounded-[8px] bg-[#faebe8] dark:bg-[#341814] border border-[#E34222]/30 dark:border-[#E06A50]/40 text-[#a03226] dark:text-[#ff9d89] text-xs flex items-start gap-2">
                     <AlertCircle size={15} className="shrink-0 text-[#a03226] dark:text-[#ff9d89] mt-0.5" />
-                    <span>{deleteError}</span>
+                    <span role="alert">{deleteError}</span>
                   </div>
                 )}
 
                 {deleteSuccess ? (
-                  <div className="text-center py-4 space-y-3">
+                  <div role="status" className="text-center py-4 space-y-3">
                     <div className="w-12 h-12 rounded-full bg-emerald-100 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto">
                       <CheckCircle2 size={28} />
                     </div>
@@ -1139,7 +1165,7 @@ export default function ProfilePage() {
                         type="button"
                         disabled={deletingAccount}
                         onClick={handleDeleteAccount}
-                        className="flex-1 bg-[#E34222] hover:bg-[#E34222]/90 dark:bg-[#E06A50] dark:hover:bg-[#E06A50]/90 disabled:opacity-50 text-white font-bold text-xs py-3 rounded-[8px] flex items-center justify-center gap-2 transition cursor-pointer"
+                        className="flex-1 bg-rose-800 hover:bg-rose-900 disabled:opacity-50 text-white font-bold text-xs py-3 rounded-[8px] flex items-center justify-center gap-2 transition cursor-pointer"
                       >
                         {deletingAccount ? (
                           <>
@@ -1156,21 +1182,13 @@ export default function ProfilePage() {
                     </div>
                   </div>
                 )}
-              </motion.div>
-            </div>
-          )}
-        </AnimatePresence>
+          </AccessibleDialog>
+        )}
 
         {/* 🎓 STUDENT VERIFICATION MODAL (3 STEPS) */}
-        <AnimatePresence>
-          {showStudentModal && (
-            <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs">
-              <motion.div
-                initial={{ opacity: 0, scale: 0.95, y: 10 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.95, y: 10 }}
-                className="bg-[var(--surface-raised)] rounded-[16px] p-6 sm:p-7 w-full max-w-md shadow-2xl border border-[var(--border-default)] relative overflow-hidden"
-              >
+        {showStudentModal && (
+          <AccessibleDialog labelledBy="profile-student-title" onClose={() => setShowStudentModal(false)}
+            className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-1.5rem)] max-w-md overflow-y-auto rounded-[16px] border border-[var(--border-interactive)] bg-[var(--surface-raised)] p-5 text-[var(--text-primary)] shadow-2xl backdrop:bg-black/70 sm:p-7">
                 {/* Header */}
                 <div className="flex items-center justify-between pb-4 border-b border-[#b3c8ca]/60 dark:border-[#4e697f] mb-4">
                   <div className="flex items-center gap-2.5">
@@ -1178,10 +1196,10 @@ export default function ProfilePage() {
                       <GraduationCap size={20} />
                     </div>
                     <div>
-                      <h3 className="text-base font-bold text-[var(--text-primary)] leading-tight">
+                      <h2 id="profile-student-title" data-dialog-heading tabIndex={-1} className="text-base font-bold text-[var(--text-primary)] leading-tight">
                         {t("student.programTitle", "Jaatri Student Benefits")}
-                      </h3>
-                      <p className="text-[11px] text-[var(--text-secondary)] font-semibold">
+                      </h2>
+                      <p role="status" className="text-[11px] text-[var(--text-secondary)] font-semibold">
                         {studentStep === 1
                           ? "Step 1 of 2: Select Institution & Method"
                           : studentStep === 2
@@ -1203,7 +1221,7 @@ export default function ProfilePage() {
                 {studentError && (
                   <div className="mb-4 p-3 rounded-[8px] bg-[#faebe8] dark:bg-[#341814] border border-[#E34222]/30 dark:border-[#E06A50]/40 text-[#a03226] dark:text-[#ff9d89] text-xs flex items-center gap-2">
                     <AlertCircle size={15} className="shrink-0 text-[#a03226] dark:text-[#ff9d89]" />
-                    <span>{studentError}</span>
+                    <span role="alert">{studentError}</span>
                   </div>
                 )}
 
@@ -1211,10 +1229,10 @@ export default function ProfilePage() {
                 {studentStep === 1 && (
                   <div className="space-y-4">
                     <div>
-                      <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] block mb-1.5">
+                      <label htmlFor="student-institution" className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] block mb-1.5">
                         {t("student.institution", "College / University Name")} *
                       </label>
-                      <input
+                      <input id="student-institution"
                         type="text"
                         required
                         value={institutionName}
@@ -1248,7 +1266,6 @@ export default function ProfilePage() {
                         ].map((m) => (
                           <label
                             key={m.id}
-                            onClick={() => setVerifyMethod(m.id as any)}
                             className={`flex items-start gap-3 p-3.5 rounded-[10px] border cursor-pointer transition ${
                               verifyMethod === m.id
                                 ? "border-[#142238] dark:border-[#365671] bg-[#ddede8]/50 dark:bg-[#263d54]/50"
@@ -1259,7 +1276,7 @@ export default function ProfilePage() {
                               type="radio"
                               name="verifyMethod"
                               checked={verifyMethod === m.id}
-                              onChange={() => {}}
+                              onChange={() => setVerifyMethod(m.id as typeof verifyMethod)}
                               className="mt-1 text-[#142238] focus:ring-[#142238]"
                             />
                             <div>
@@ -1292,10 +1309,10 @@ export default function ProfilePage() {
                     {verifyMethod === "institutional_email" ? (
                       <div className="space-y-3">
                         <div>
-                          <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] block mb-1.5">
+                          <label htmlFor="student-email" className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] block mb-1.5">
                             Institutional Email Address *
                           </label>
-                          <input
+                          <input id="student-email"
                             type="email"
                             required
                             disabled={studentRequiresOtp}
@@ -1311,10 +1328,10 @@ export default function ProfilePage() {
 
                         {studentRequiresOtp && (
                           <div className="p-4 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-[10px] space-y-2">
-                            <label className="text-[11px] font-bold uppercase tracking-wider text-[#142238] dark:text-emerald-300 block">
+                            <label htmlFor="student-email-code" className="text-[11px] font-bold uppercase tracking-wider text-[#142238] dark:text-emerald-300 block">
                               Enter 6-Digit Email Code *
                             </label>
-                            <input
+                            <input id="student-email-code"
                               type="text"
                               inputMode="numeric"
                               autoComplete="one-time-code"
@@ -1352,10 +1369,10 @@ export default function ProfilePage() {
                     ) : verifyMethod === "student_id" ? (
                       <div className="space-y-3">
                         <div>
-                          <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] block mb-1">
+                          <label htmlFor="student-name" className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] block mb-1">
                             {t("student.studentName", "Student Full Name")} *
                           </label>
-                          <input
+                          <input id="student-name"
                             type="text"
                             required
                             value={studentFullName}
@@ -1365,10 +1382,10 @@ export default function ProfilePage() {
                           />
                         </div>
                         <div>
-                          <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] block mb-1">
+                          <label htmlFor="student-id" className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] block mb-1">
                             {t("student.idNumber", "Student ID / Roll Number")} *
                           </label>
-                          <input
+                          <input id="student-id"
                             type="text"
                             required
                             value={studentIdNumber}
@@ -1378,10 +1395,10 @@ export default function ProfilePage() {
                           />
                         </div>
                         <div>
-                          <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] block mb-1">
+                          <label htmlFor="student-academic-year" className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] block mb-1">
                             {t("student.academicYear", "Current Academic Year")}
                           </label>
-                          <input
+                          <input id="student-academic-year"
                             type="text"
                             value={academicYear}
                             onChange={(e) => setAcademicYear(e.target.value)}
@@ -1392,10 +1409,10 @@ export default function ProfilePage() {
                     ) : (
                       <div className="space-y-3">
                         <div>
-                          <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] block mb-1">
+                          <label htmlFor="student-name" className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] block mb-1">
                             {t("student.studentName", "Student Full Name")} *
                           </label>
-                          <input
+                          <input id="student-name"
                             type="text"
                             required
                             value={studentFullName}
@@ -1405,10 +1422,10 @@ export default function ProfilePage() {
                           />
                         </div>
                         <div>
-                          <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] block mb-1">
+                          <label htmlFor="student-document-type" className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] block mb-1">
                             Document Type
                           </label>
-                          <select
+                          <select id="student-document-type"
                             value={documentType}
                             onChange={(e) => setDocumentType(e.target.value)}
                             className="w-full px-4 py-2.5 rounded-[8px] border border-[var(--border-default)] bg-white dark:bg-[#142238] text-sm font-semibold text-[var(--text-primary)] focus:border-[#142238] dark:focus:border-[#365671] outline-none"
@@ -1419,10 +1436,10 @@ export default function ProfilePage() {
                           </select>
                         </div>
                         <div>
-                          <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] block mb-1">
+                          <label htmlFor="student-academic-year" className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] block mb-1">
                             Academic Year
                           </label>
-                          <input
+                          <input id="student-academic-year"
                             type="text"
                             value={academicYear}
                             onChange={(e) => setAcademicYear(e.target.value)}
@@ -1511,10 +1528,8 @@ export default function ProfilePage() {
                     </button>
                   </div>
                 )}
-              </motion.div>
-            </div>
-          )}
-        </AnimatePresence>
+          </AccessibleDialog>
+        )}
       </main>
 
       <Footer />

@@ -65,6 +65,7 @@
 }
 
 .heading h1 {
+  overflow-wrap: anywhere;
   margin: .7rem 0 .8rem;
   max-width: 16ch;
   font-family: var(--font-heading, Georgia, serif);
@@ -167,6 +168,7 @@
 .cardImage img { object-fit: cover; }
 .cardBody { padding: clamp(.75rem, 2.25vw, 1.4rem); flex: 1; display: flex; flex-direction: column; }
 .cardName {
+  overflow-wrap: anywhere;
   font-size: clamp(.97rem, 1.48vw, 1.3rem);
   font-weight: 700;
   line-height: 1.25;
@@ -205,13 +207,9 @@
   flex: none;
 }
 .iconButton:hover { background: var(--page-tint); }
+.searchForm button[aria-disabled="true"] { opacity: .75; cursor: wait; }
+.searchFeedback:not(:empty) { color: var(--page-muted); font-size: .86rem; margin-top: .55rem; }
 .searchList {
-  position: absolute;
-  z-index: 20;
-  top: 100%;
-  inset-inline: 0;
-  max-height: 16rem;
-  overflow: auto;
   margin-top: .35rem;
   border: 1px solid var(--page-rule);
   border-radius: 10px;
@@ -219,8 +217,9 @@
   box-shadow: 0 5px 16px rgb(20 34 56 / 14%);
 }
 .searchList li + li { border-top: 1px solid var(--page-rule); }
-.searchList button { text-align: start; width: 100%; display: flex; align-items: center; gap: .75rem; min-height: 50px; padding: .6rem .8rem; }
-.searchList button:hover { background: var(--page-tint); }
+.searchList [role="option"] { cursor: pointer; display: flex; align-items: center; gap: .75rem; min-height: 50px; padding: .6rem .8rem; overflow-wrap: anywhere; }
+.searchList [role="option"]:is(:hover, [aria-selected="true"]) { background: var(--page-tint); }
+.searchList [aria-selected="true"] { box-shadow: inset 3px 0 0 var(--page-accent); }
 .searchList svg { color: var(--page-accent); flex: none; }
 .searchList small { display: block; color: var(--page-muted); }
 .getaway { margin-top: clamp(1.6rem, 4vw, 3rem); overflow: hidden; border-radius: 13px; border: 1px solid var(--page-rule); display: grid; background: var(--page-tint); text-align: left; width: 100%; }
@@ -280,7 +279,7 @@
 
 .docsLayout { display: grid; align-items: start; gap: clamp(1.3rem, 5vw, 5rem); }
 .docsSidebar { display: grid; justify-items: start; align-self: start; gap: .15rem; min-width: 0; }
-.docsSidebar a { min-height: 42px; display: flex; gap: .55rem; align-items: center; font-size: .88rem; color: var(--page-muted); }
+.docsSidebar a { min-height: 44px; display: flex; gap: .55rem; align-items: center; font-size: .88rem; color: var(--page-muted); }
 .docsSidebar a:is(:hover,[aria-current="page"]) { color: var(--page-accent); text-decoration: underline; text-underline-offset: .2em; }
 .docsSidebar a[aria-current="page"] { font-weight: 700; }
 .docsSidebar .kicker { margin-bottom: .35rem; }
@@ -288,6 +287,9 @@
 .docsContent > section { padding: 1.4rem 0; border-bottom: 1px solid var(--page-rule); }
 .docsContent > section:first-child { padding-top: .15rem; }
 .docsContent h2 { line-height: 1.25; }
+.docsContent h2 svg { flex: none; }
+.docsTable { overflow-x: auto; }
+.docsTable :is(th, td) { overflow-wrap: anywhere; }
 .docsContent p, .docsContent li { line-height: 1.65; }
 .docsMeta { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; margin-top: 1rem; color: var(--page-muted); font-size: .81rem; font-weight: 580; }
 .emergency { border: 1px solid var(--policy-danger-border); padding: 1.15rem; border-radius: 11px; background: var(--surface-raised, white); margin-bottom: 1.2rem; }
@@ -303,12 +305,14 @@
 @media (min-width: 850px) {
   .detailLayout { grid-template-columns: minmax(0,1.55fr) minmax(0,1fr); }
   .docsLayout { grid-template-columns: minmax(10.5rem,.66fr) minmax(0,2fr); }
-  .docsSidebar { position: sticky; top: 6.25rem; }
+  .docsSidebar { grid-column: 1; grid-row: 1; position: sticky; top: 6.25rem; max-height: calc(100dvh - 7rem); overflow: auto; padding: .25rem; }
+  .docsContent { grid-column: 2; grid-row: 1; }
 }
 @media (max-width: 540px) {
-  .searchForm .action { padding: .35rem .55rem; }
+  .searchForm { display: grid; grid-template-columns: minmax(0, 1fr) 44px; }
+  .searchForm .action { grid-column: 1 / -1; }
   .searchForm > svg { display: none; }
-  .searchForm input { padding-left: .42rem; }
+  .searchForm input { min-width: 0; width: 100%; padding-left: .5rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .card { transition: none; }
