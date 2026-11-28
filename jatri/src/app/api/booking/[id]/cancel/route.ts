@@ -150,7 +150,7 @@ export async function POST(
     );
   }
 
-  if (["completed", "cancelled", "rejected", "expired"].includes(booking.status)) {
+  if (["completed", "cancelled", "rejected", "expired", "no_drivers_available", "payment_failed", "disputed"].includes(booking.status)) {
     return NextResponse.json(
       { success: true, alreadyCancelled: true, message: `Booking is already ${booking.status}`, status: booking.status },
       { status: 200 }
@@ -191,20 +191,48 @@ export async function POST(
     driverLocation,
   });
 
-  // 2️⃣ Full Financial Ledger Settlement: Customer Wallet / Outstanding balance & Driver compensation
-  const isPrepaid = booking.paymentStatus === "paid";
-  const paidAmount = isPrepaid ? booking.fare || 0 : 0;
+  // Claim the cancellation before moving money. Rematch, expiry, and a duplicate
+  // cancel must not all settle the same ride.
+  const transitionRes = await transitionBookingState({
+    bookingId: booking._id,
+    targetStatus: "cancelled",
+    actorId: currentUserId,
+    actorRole: cancelledBy,
+    expectedOffer: booking,
+    payload: {
+      cancelledBy,
+      cancellationReason: reason,
+      cancellationFee,
+      cancellationFeeApplied,
+      cancelledAt: new Date(),
+    },
+  });
 
+  if (!transitionRes.success || !transitionRes.booking) {
+    return NextResponse.json(
+      { success: false, message: transitionRes.message || "The ride changed before it could be cancelled." },
+      { status: 409 },
+    );
+  }
+  if (transitionRes.isDuplicateCall) {
+    return NextResponse.json({ success: true, alreadyCancelled: true, status: "cancelled" });
+  }
+
+  const cancelledBooking = transitionRes.booking;
+  const isPrepaid = cancelledBooking.paymentStatus === "paid";
+  const paidAmount = isPrepaid ? cancelledBooking.fare || 0 : 0;
   let refundAmount = 0;
   let walletDeducted = 0;
   let outstandingAccrued = 0;
   let driverCompCredited = 0;
+  let settlementConfirmed = false;
+  let isPlatformAdvance = false;
 
   try {
     const settlement = await processRideCancellationSettlement({
-      bookingId: booking._id,
-      riderId: booking.user,
-      driverId: booking.driver,
+      bookingId: cancelledBooking._id,
+      riderId: cancelledBooking.user,
+      driverId: cancelledBooking.driver,
       cancellationFee,
       cancellationFeeApplied,
       reason,
@@ -213,43 +241,24 @@ export async function POST(
       driverCompensation,
     });
 
+    await Booking.updateOne(
+      { _id: cancelledBooking._id, status: "cancelled" },
+      { $set: {
+        driverCompensation: settlement.driverCompCredited,
+        isPlatformAdvance: settlement.isPlatformAdvance,
+        outstandingAccrued: settlement.outstandingAccrued,
+        ...(settlement.refundAmount > 0 ? { paymentStatus: "refunded" } : {}),
+      } },
+    );
+
     refundAmount = settlement.refundAmount;
     walletDeducted = settlement.walletDeducted;
     outstandingAccrued = settlement.outstandingAccrued;
     driverCompCredited = settlement.driverCompCredited;
-
-    booking.driverCompensation = driverCompCredited;
-    booking.isPlatformAdvance = settlement.isPlatformAdvance;
-    booking.outstandingAccrued = outstandingAccrued;
-
-    if (isPrepaid) {
-      booking.paymentStatus = "refunded";
-    }
+    isPlatformAdvance = settlement.isPlatformAdvance;
+    settlementConfirmed = true;
   } catch (settleErr) {
     console.error("Cancellation ledger settlement error:", settleErr);
-  }
-
-  // 3️⃣ Transition booking status authoritatively via state machine
-  const transitionRes = await transitionBookingState({
-    bookingId: booking._id,
-    targetStatus: "cancelled",
-    actorId: currentUserId,
-    actorRole: cancelledBy,
-    payload: {
-      cancelledBy,
-      cancellationReason: reason,
-      cancellationFee,
-      cancellationFeeApplied,
-      driverCompensation: driverCompCredited,
-      isPlatformAdvance: booking.isPlatformAdvance,
-      outstandingAccrued,
-      paymentStatus: isPrepaid ? "refunded" : booking.paymentStatus,
-      cancelledAt: new Date(),
-    },
-  });
-
-  if (transitionRes.booking) {
-    booking.status = transitionRes.booking.status;
   }
 
   // 4️⃣ Emit real-time Socket events
@@ -262,8 +271,9 @@ export async function POST(
       cancellationFee,
       cancellationFeeApplied,
       driverCompensation: driverCompCredited,
-      isPlatformAdvance: booking.isPlatformAdvance,
+      isPlatformAdvance,
       refundAmount,
+      settlementConfirmed,
       walletDeducted,
       outstandingAccrued,
       elapsedSeconds,
@@ -296,8 +306,8 @@ export async function POST(
       // Notify driver that user cancelled
       await sendPushToUser(booking.driver.toString(), {
         title: "Ride Cancelled by Rider ❌",
-        body: cancellationFeeApplied
-          ? `Ride #${booking._id.toString().slice(-6)} was cancelled. ₹${driverCompCredited || driverCompensation} cancellation compensation credited to your earnings.`
+        body: settlementConfirmed && driverCompCredited > 0
+          ? `Ride #${booking._id.toString().slice(-6)} was cancelled. ₹${driverCompCredited} cancellation compensation credited to your earnings.`
           : `Ride #${booking._id.toString().slice(-6)} was cancelled by the passenger.`,
         url: "/partner",
         tag: `booking-cancelled-${booking._id.toString()}`,
@@ -320,10 +330,11 @@ export async function POST(
     cancellationFee,
     cancellationFeeApplied,
     refundAmount,
+    settlementConfirmed,
     walletDeducted,
     outstandingAccrued,
     driverCompCredited,
-    isPlatformAdvance: booking.isPlatformAdvance,
+    isPlatformAdvance,
     elapsedSeconds,
     penaltyReason,
     reason,

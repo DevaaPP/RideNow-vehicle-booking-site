@@ -3,12 +3,106 @@
  * Enforces canonical state transitions, role-based authorization, idempotent state checks,
  * and atomic concurrency locks against race conditions.
  */
-import mongoose, { Types } from "mongoose";
+import type { ClientSession, Types } from "mongoose";
 import Booking, { BookingStatus, IBooking } from "@/models/booking.model";
 import { finalizeStudentDiscountUsage, releaseStudentDiscountReservation } from "@/lib/studentDiscountEngine";
 import { processReferralRewardOnRideCompletion } from "@/lib/referralEngine";
 
 export type AllowedTransitionRole = "user" | "driver" | "admin" | "system";
+
+export const SEARCHING_BOOKING_STATUSES: BookingStatus[] = ["requested", "searching_driver", "auto_rematching"];
+export const ASSIGNED_BOOKING_STATUSES: BookingStatus[] = [
+  "awaiting_payment", "confirmed", "driver_assigned", "driver_arriving", "driver_arrived",
+];
+export const ACTIVE_BOOKING_STATUSES: BookingStatus[] = [
+  ...SEARCHING_BOOKING_STATUSES, ...ASSIGNED_BOOKING_STATUSES,
+  "started", "ride_started", "ride_in_progress",
+];
+export const DISPATCH_SEARCH_MS = 90_000;
+export const DISPATCH_ATTEMPT_MS = 45_000;
+export const STALE_SEARCH_MS = 120_000;
+
+type DispatchSnapshot = Pick<IBooking, "status" | "driver" | "currentDriverIndex" | "updatedAt">;
+
+/** Filter the exact offer observed before asynchronous work. Older records may lack the index. */
+export function dispatchSnapshotFilter(booking: DispatchSnapshot) {
+  return {
+    status: booking.status,
+    driver: booking.driver ?? null,
+    currentDriverIndex: booking.currentDriverIndex || { $in: [0, null] },
+    ...(booking.updatedAt ? { updatedAt: booking.updatedAt } : {}),
+  };
+}
+
+export function dispatchSearchStartedAt(booking: Pick<IBooking, "dispatchSearchStartedAt" | "createdAt">) {
+  return new Date(booking.dispatchSearchStartedAt || booking.createdAt || Date.now()).getTime();
+}
+
+export function canRematchBooking(status: BookingStatus, actor: "user" | "driver") {
+  return ASSIGNED_BOOKING_STATUSES.includes(status) ||
+    (actor === "user" && SEARCHING_BOOKING_STATUSES.includes(status));
+}
+
+async function commitUnfulfilledBooking<T extends IBooking>(
+  booking: IBooking,
+  claim: (session?: ClientSession) => Promise<T | null>,
+) {
+  if (booking.paymentStatus !== "paid") return claim();
+  const [{ default: connectDb }, { settleUnfulfilledBooking }] = await Promise.all([
+    import("@/lib/db"),
+    import("@/lib/unfulfilledBookingRefund"),
+  ]);
+  const connection = await connectDb();
+  if (!connection) throw new Error("Database unavailable while settling the unfulfilled ride.");
+  return settleUnfulfilledBooking(connection, claim);
+}
+
+/** Replacing a driver is not ride cancellation. Commit only the observed pre-pickup state. */
+export async function commitBookingRematch(
+  booking: IBooking,
+  actor: { role: "user" | "driver"; id: string; reason?: string },
+  candidates: { driverId: Types.ObjectId; driverMobile: string; vehicleId: Types.ObjectId }[],
+  excludedDriverIds: string[],
+) {
+  if (!canRematchBooking(booking.status, actor.role)) return null;
+  const replacement = candidates[0];
+  const now = new Date();
+  const claim = async (session?: ClientSession) => Booking.findOneAndUpdate(
+    {
+      _id: booking._id,
+      ...dispatchSnapshotFilter(booking),
+      paymentStatus: booking.paymentStatus,
+      ...(actor.role === "user" ? { user: actor.id } : { driver: actor.id }),
+    },
+    {
+      $set: {
+        status: replacement ? "requested" : "no_drivers_available",
+        driver: replacement?.driverId ?? null,
+        driverMobileNumber: replacement?.driverMobile || "",
+        ...(replacement ? { vehicle: replacement.vehicleId } : {}),
+        candidateDrivers: candidates.map((candidate) => candidate.driverId),
+        currentDriverIndex: 0,
+        isAutoRematching: Boolean(replacement),
+        cancelledDriverIds: excludedDriverIds,
+        dispatchSearchStartedAt: now,
+        dispatchAttemptStartedAt: now,
+        ...(actor.role === "driver" ? { cancelledBy: "driver", cancellationReason: actor.reason } : {}),
+      },
+      $unset: { acceptedAt: 1, paymentDeadline: 1 },
+      $inc: { reMatchCount: 1 },
+    },
+    { new: true, ...(session ? { session } : {}) },
+  );
+  const updatedBooking = replacement ? await claim() : await commitUnfulfilledBooking(booking, claim);
+  if (updatedBooking && !replacement) {
+    try {
+      await releaseStudentDiscountReservation(updatedBooking._id, updatedBooking.user);
+    } catch (error) {
+      console.error("[StateMachine] Error releasing discount after failed rematch:", error);
+    }
+  }
+  return updatedBooking;
+}
 
 export interface TransitionContext {
   bookingId: string | Types.ObjectId;
@@ -16,6 +110,7 @@ export interface TransitionContext {
   actorId?: string | Types.ObjectId;
   actorRole: AllowedTransitionRole;
   payload?: Record<string, any>;
+  expectedOffer?: DispatchSnapshot;
 }
 
 export interface TransitionResult {
@@ -35,6 +130,7 @@ export const ALLOWED_TRANSITIONS: Record<string, BookingStatus[]> = {
   scheduled: ["requested", "searching_driver", "driver_assigned", "awaiting_payment", "confirmed", "cancelled", "expired"],
   requested: ["searching_driver", "driver_assigned", "awaiting_payment", "confirmed", "cancelled", "expired", "no_drivers_available"],
   searching_driver: ["driver_assigned", "awaiting_payment", "confirmed", "cancelled", "expired", "no_drivers_available"],
+  auto_rematching: ["cancelled", "expired", "no_drivers_available"],
   awaiting_payment: ["confirmed", "driver_assigned", "driver_arriving", "driver_arrived", "started", "ride_started", "cancelled", "expired", "payment_failed"],
   confirmed: ["driver_assigned", "driver_arriving", "driver_arrived", "started", "ride_started", "cancelled", "disputed"],
   driver_assigned: ["driver_arriving", "driver_arrived", "started", "ride_started", "cancelled", "disputed"],
@@ -95,7 +191,7 @@ export function isAuthorizedForTransition(targetStatus: BookingStatus, role: All
  * Executes an atomic, race-condition safe state transition.
  */
 export async function transitionBookingState(ctx: TransitionContext): Promise<TransitionResult> {
-  const { bookingId, targetStatus, actorId, actorRole, payload = {} } = ctx;
+  const { bookingId, targetStatus, actorId, actorRole, payload = {}, expectedOffer } = ctx;
 
   const currentBooking = await Booking.findById(bookingId);
   if (!currentBooking) {
@@ -133,8 +229,27 @@ export async function transitionBookingState(ctx: TransitionContext): Promise<Tr
     }
     const driverIdStr = actorId.toString();
 
-    // If driver is attempting to accept a ride, enforce candidate check or open search
-    if (["driver_assigned", "awaiting_payment"].includes(targetStatus)) {
+    // Acceptance can be first-come among eligible drivers, including for cash rides.
+    // Require the exact validated offer; ordinary driver transitions still require assignment.
+    const acceptingOffer = expectedOffer && payload.driver?.toString() === driverIdStr &&
+      ["requested", "searching_driver", "scheduled"].includes(currentStatus) &&
+      ["driver_assigned", "awaiting_payment", "confirmed"].includes(targetStatus);
+    if (acceptingOffer) {
+      const candidates = (currentBooking.candidateDrivers || []).map(String);
+      const declined = (currentBooking.cancelledDriverIds || []).map(String);
+      const offered = candidates.includes(driverIdStr) ||
+        currentBooking.driver?.toString() === driverIdStr ||
+        (!currentBooking.driver && candidates.length === 0);
+      if (!offered || declined.includes(driverIdStr)) {
+        return {
+          success: false,
+          previousStatus: currentStatus,
+          currentStatus,
+          message: "This driver no longer has an eligible offer for this ride.",
+          errorCode: "UNAUTHORIZED",
+        };
+      }
+    } else if (["driver_assigned", "awaiting_payment"].includes(targetStatus)) {
       if (currentBooking.driver && currentBooking.driver.toString() !== driverIdStr && currentBooking.status !== "requested") {
         return {
           success: false,
@@ -176,6 +291,21 @@ export async function transitionBookingState(ctx: TransitionContext): Promise<Tr
         errorCode: "UNAUTHORIZED",
       };
     }
+  }
+
+  if (expectedOffer && (
+    currentStatus !== expectedOffer.status ||
+    String(currentBooking.driver || "") !== String(expectedOffer.driver || "") ||
+    (currentBooking.currentDriverIndex || 0) !== (expectedOffer.currentDriverIndex || 0) ||
+    (expectedOffer.updatedAt && new Date(currentBooking.updatedAt).getTime() !== new Date(expectedOffer.updatedAt).getTime())
+  )) {
+    return {
+      success: false,
+      previousStatus: expectedOffer.status,
+      currentStatus,
+      message: "This booking changed while the request was being processed. Refresh and try again.",
+      errorCode: "RACE_CONDITION",
+    };
   }
 
   // 4. Idempotency Check (Only reachable by authorized actors)
@@ -233,17 +363,26 @@ export async function transitionBookingState(ctx: TransitionContext): Promise<Tr
     updateDoc.$set.cancelledAt = updateDoc.$set.cancelledAt || now;
   }
 
-  const updatedBooking = await Booking.findOneAndUpdate(
-    { _id: bookingId, status: currentStatus },
+  const unfulfilled = SEARCHING_BOOKING_STATUSES.includes(currentStatus) &&
+    (targetStatus === "expired" || targetStatus === "no_drivers_available");
+  const snapshot = expectedOffer ?? (unfulfilled ? currentBooking : undefined);
+  const claim = async (session?: ClientSession) => Booking.findOneAndUpdate(
+    {
+      _id: bookingId,
+      ...(snapshot ? dispatchSnapshotFilter(snapshot) : { status: currentStatus }),
+      ...(unfulfilled ? { paymentStatus: currentBooking.paymentStatus } : {}),
+    },
     updateDoc,
-    { new: true }
+    { new: true, ...(session ? { session } : {}) },
   );
+  const updatedBooking = unfulfilled ? await commitUnfulfilledBooking(currentBooking, claim) : await claim();
 
   if (!updatedBooking) {
+    const latestBooking = await Booking.findById(bookingId);
     return {
       success: false,
       previousStatus: currentStatus,
-      currentStatus: "requested",
+      currentStatus: latestBooking?.status || currentStatus,
       message: "State transition failed due to concurrent modification by another request.",
       errorCode: "RACE_CONDITION",
     };
@@ -263,7 +402,7 @@ export async function transitionBookingState(ctx: TransitionContext): Promise<Tr
     }
   } else if (["cancelled", "expired", "no_drivers_available", "payment_failed"].includes(targetStatus)) {
     try {
-      await releaseStudentDiscountReservation(updatedBooking);
+      await releaseStudentDiscountReservation(updatedBooking._id, updatedBooking.user);
     } catch (err) {
       console.error("[StateMachine] Error releasing student discount reservation:", err);
     }

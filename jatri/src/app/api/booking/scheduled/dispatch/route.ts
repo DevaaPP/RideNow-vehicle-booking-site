@@ -5,15 +5,13 @@ import { NextResponse } from "next/server";
 import type { Connection, Types } from "mongoose";
 import connectDb from "@/lib/db";
 import Booking from "@/models/booking.model";
-import Wallet from "@/models/wallet.model";
 import User from "@/models/user.model";
-import WalletTransaction from "@/models/wallet-transaction.model";
 import { transitionBookingState } from "@/lib/bookingStateMachine";
 import { emitSocketEvent } from "@/lib/socketServerEmit";
 import { sendPushToUser } from "@/lib/webPush";
 import logger from "@/lib/logger";
 import { auth } from "@/auth";
-import { generateTransactionId } from "@/lib/walletLedger";
+import { settleUnfulfilledBooking } from "@/lib/unfulfilledBookingRefund";
 import { releaseStudentDiscountReservation } from "@/lib/studentDiscountEngine";
 
 /**
@@ -44,13 +42,16 @@ function isAuthorizedCron(req: Request, isAdmin: boolean): boolean {
 async function expireStaleBooking(
   connection: Connection, bookingId: Types.ObjectId, now: Date, staleHorizon: Date,
 ) {
-  return connection.transaction(async (session) => {
+  return settleUnfulfilledBooking(connection, async (session) => {
     const booking = await Booking.findOneAndUpdate(
       {
         _id: bookingId,
         status: { $in: ["requested", "searching_driver"] },
         isScheduled: { $ne: true },
-        createdAt: { $lte: staleHorizon },
+        $or: [
+          { dispatchSearchStartedAt: { $lte: staleHorizon } },
+          { dispatchSearchStartedAt: null, createdAt: { $lte: staleHorizon } },
+        ],
       },
       { $set: {
         status: "expired",
@@ -59,39 +60,6 @@ async function expireStaleBooking(
       } },
       { new: true, session },
     );
-    if (!booking || booking.paymentStatus !== "paid" || !booking.user || booking.fare <= 0) {
-      return booking;
-    }
-
-    const rider = await User.findById(booking.user).session(session).select("walletBalance");
-    if (!rider) throw new Error("Rider account missing for refund.");
-    const existingWallet = await Wallet.findOne({ userId: booking.user }).session(session);
-    const previousBalance = existingWallet?.balance ?? rider.walletBalance ?? 0;
-    const wallet = existingWallet ?? new Wallet({ userId: booking.user, balance: previousBalance });
-    wallet.balance = previousBalance + booking.fare;
-    await wallet.save({ session });
-    rider.walletBalance = wallet.balance;
-    await rider.save({ session, validateModifiedOnly: true });
-
-    await WalletTransaction.create([{
-      transactionId: generateTransactionId("TXN_REF_EXP"),
-      idempotencyKey: `RIDE_EXPIRY_REFUND_${booking._id}`,
-      walletId: wallet._id,
-      userId: booking.user,
-      rideId: booking._id,
-      bookingId: booking._id,
-      type: "credit",
-      transactionType: "REFUND",
-      category: "ride_refund",
-      amount: booking.fare,
-      balanceBefore: previousBalance,
-      balanceAfter: wallet.balance,
-      description: "Refund for an unfulfilled expired ride",
-      status: "success",
-    }], { session });
-
-    booking.paymentStatus = "refunded";
-    await booking.save({ session });
     return booking;
   });
 }
@@ -137,6 +105,8 @@ export async function executeRidesCron(req: Request) {
           actorRole: "system",
           payload: {
             dispatchedAt: now,
+            dispatchSearchStartedAt: now,
+            dispatchAttemptStartedAt: now,
           },
         });
 
@@ -226,7 +196,10 @@ export async function executeRidesCron(req: Request) {
     const staleBookings = await Booking.find({
       status: { $in: ["requested", "searching_driver"] },
       isScheduled: { $ne: true },
-      createdAt: { $lte: staleHorizon },
+      $or: [
+        { dispatchSearchStartedAt: { $lte: staleHorizon } },
+        { dispatchSearchStartedAt: null, createdAt: { $lte: staleHorizon } },
+      ],
     });
 
     for (const staleBooking of staleBookings) {

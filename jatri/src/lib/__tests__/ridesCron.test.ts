@@ -57,7 +57,14 @@ describe("rides dispatch cron", () => {
     const result = await POST(request());
     expect(result.status).toBe(200);
     expect(f.claim).toHaveBeenCalledWith(
-      expect.objectContaining({ _id: bookingId, status: { $in: ["requested", "searching_driver"] } }),
+      expect.objectContaining({
+        _id: bookingId,
+        status: { $in: ["requested", "searching_driver"] },
+        $or: [
+          { dispatchSearchStartedAt: { $lte: expect.any(Date) } },
+          { dispatchSearchStartedAt: null, createdAt: { $lte: expect.any(Date) } },
+        ],
+      }),
       expect.objectContaining({ $set: expect.objectContaining({ status: "expired" }) }),
       { new: true, session },
     );
