@@ -1,5 +1,6 @@
 "use client";
 
+import { scheduleSignInPhonePrompt, consumeSignInPhonePrompt } from "@/lib/phoneVerificationPrompt";
 import axios from "axios";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -259,10 +260,12 @@ export default function AuthModal({ open, onClose }: Props) {
     try {
       setGoogleLoading(true);
       setErrorMessage(null);
+      scheduleSignInPhonePrompt();
       await signIn("google", {
         callbackUrl: typeof window !== "undefined" ? window.location.href : "/",
       });
     } catch (err: any) {
+      consumeSignInPhonePrompt();
       console.error("Google sign-in error:", err);
       setErrorMessage("Google sign-in could not be completed. Please try again.");
     } finally {
@@ -286,6 +289,7 @@ export default function AuthModal({ open, onClose }: Props) {
       }
 
       const meRes = await axios.get("/api/me");
+      if (!meRes.data.isMobileVerified || !meRes.data.mobileNumber) scheduleSignInPhonePrompt();
       dispatch(setUserData(meRes.data));
       onClose();
 
@@ -345,6 +349,7 @@ export default function AuthModal({ open, onClose }: Props) {
 
         if (!loginRes?.error) {
           const meRes = await axios.get("/api/me");
+          if (!meRes.data.isMobileVerified || !meRes.data.mobileNumber) scheduleSignInPhonePrompt();
           dispatch(setUserData(meRes.data));
           onClose();
           if (meRes.data.role === "vendor") {

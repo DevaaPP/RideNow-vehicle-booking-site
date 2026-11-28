@@ -11,7 +11,6 @@ import axios from "axios";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   User,
-  Phone,
   Mail,
   Award,
   Calendar,
@@ -51,7 +50,6 @@ export default function ProfilePage() {
   const { t } = useTranslation();
 
   const [name, setName] = useState("");
-  const [mobileNumber, setMobileNumber] = useState("");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
@@ -344,7 +342,6 @@ export default function ProfilePage() {
   useEffect(() => {
     if (userData) {
       setName(userData.name || "");
-      setMobileNumber(userData.mobileNumber || "");
     }
   }, [userData]);
 
@@ -357,7 +354,6 @@ export default function ProfilePage() {
       setSaved(false);
       const res = await axios.patch("/api/me", {
         name: name.trim(),
-        mobileNumber: mobileNumber.trim(),
       });
 
       if (res.status === 200) {
@@ -451,21 +447,6 @@ export default function ProfilePage() {
                 </div>
               </div>
 
-              {/* Mobile field */}
-              <div>
-                <label className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-widest block mb-2">Mobile Number</label>
-                <div className="flex items-center gap-3 bg-white dark:bg-[#142238] border border-[var(--border-default)] rounded-[8px] px-4 py-3 focus-within:border-[#142238] dark:focus-within:border-[#365671] focus-within:ring-2 focus-within:ring-[#142238]/10 transition-all">
-                  <Phone size={16} className="text-[var(--text-secondary)] shrink-0" />
-                  <input
-                    type="tel"
-                    value={mobileNumber}
-                    onChange={(e) => setMobileNumber(e.target.value.replace(/\D/g, ""))}
-                    placeholder="Enter your phone number"
-                    inputMode="numeric"
-                    className="flex-1 bg-transparent text-sm font-semibold text-[var(--text-primary)] placeholder:text-[#4d6374]/60 dark:placeholder:text-[#b3cbd1]/40 outline-none"
-                  />
-                </div>
-              </div>
             </div>
 
             {/* Read-Only Meta Information */}

@@ -26,7 +26,7 @@ const browser = await chromium.launch({ executablePath: process.env.AUDIT_CHROMI
 
 async function fixture(role, width, theme) {
   const context = await browser.newContext({ viewport: { width, height: 850 }, colorScheme: theme, reducedMotion: "reduce", serviceWorkers: "block" });
-  const user = { id: role, _id: role, name: "Test Account", role, email: "fixture@example.invalid", isMobileVerified: true };
+  const user = { id: role, _id: role, name: "Test Account", role, email: "fixture@example.invalid", isMobileVerified: true, mobileNumber: "9999911111" };
   await context.addCookies([{ name: salt, url: origin, value: await encode({ salt, secret: "local-fixture-only", token: { ...user, lastRoleCheck: Date.now() } }) }]);
   let reportAttempts = 0;
   let offerFixture = false;
@@ -119,12 +119,8 @@ try {
     await page.waitForURL((u) => u.pathname === "/book" && u.searchParams.get("drop") === "Fixture Home, Guwahati");
 
     await page.goto(origin + "/book?" + new URLSearchParams(stops));
-    const plan = page.getByRole("list", { name: "Booking progress" });
-    await plan.locator('[aria-current="step"]').waitFor();
-    assert.match(await plan.locator('[aria-current="step"]').innerText(), /Plan trip/);
-    const contact = page.getByRole("textbox", { name: "Contact number" });
-    await contact.fill("+91 99999 11111");
-    assert.equal(await contact.inputValue(), "9999911111");
+    await page.getByRole("heading", { name: "Choose a trip" }).waitFor();
+    assert.equal(await page.getByRole("textbox", { name: "Contact number" }).count(), 0);
     const prefs = page.locator("summary:visible").filter({ hasText: "Ride preferences" });
     await target(prefs);
     await prefs.focus();

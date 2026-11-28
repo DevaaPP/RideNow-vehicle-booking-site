@@ -1,9 +1,9 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useState } from "react";
 import Image from "next/image";
 import { VEHICLE_ART_SRC } from "@/lib/vehiclePhotos";
-import { Check, Clock, Package, Snowflake, User, Zap } from "lucide-react";
+import { Check, ChevronDown, Package, User } from "lucide-react";
 import { pricingVehicleForChoice } from "@/lib/farePolicy";
 import { getEstimatedArrivalInfo } from "@/lib/tripTiming";
 import {
@@ -37,7 +37,12 @@ export default function TripVehicleChooser({
   mode, selected, onSelect, isAvailable, fareFor, recommended, distance, noRoad, schedule, scheduledDateTime,
 }: TripVehicleChooserProps) {
   const groupId = useId();
+  const [showAll, setShowAll] = useState(false);
   const options = mode === "passenger" ? PASSENGER_VEHICLES : LOGISTICS_VEHICLES;
+  const featured = options.filter(({ id }) => (["scooty", "auto", "mini", "car"] as VehicleType[]).includes(id) && isAvailable(id));
+  const initialOptions = options.filter(option => featured.includes(option) || option.id === selected ||
+    (option.id === recommended && isAvailable(option.id)));
+  const displayed = mode === "logistics" || showAll || !initialOptions.length ? options : initialOptions;
   const title = mode === "passenger" ? "Choose a trip" : "Choose a cargo vehicle";
   const unavailable = options.some(({ id }) => !isAvailable(id));
   const now = new Date();
@@ -56,9 +61,9 @@ export default function TripVehicleChooser({
         </p>
       ) : (
         <>
-          <fieldset className="m-0 min-w-0 space-y-1 p-0">
+          <fieldset className="m-0 min-w-0 space-y-0.5 p-0">
             <legend className="sr-only">{title}</legend>
-            {options.map((v) => {
+            {displayed.map((v) => {
               const available = isAvailable(v.id);
               const checked = selected === v.id;
               const optionId = `${groupId}-${v.id}`;
@@ -80,12 +85,12 @@ export default function TripVehicleChooser({
               return (
                 <label
                   key={v.id}
-                  className={`relative grid min-h-[88px] grid-cols-[clamp(3.1rem,15vw,4.45rem)_minmax(0,1fr)_auto] items-center gap-x-2 rounded-[10px] border px-1.5 py-2.5 [scroll-margin-block:0.5rem] sm:gap-x-3 sm:px-2.5 ${
+                  className={`relative grid min-h-[88px] grid-cols-[clamp(3.1rem,15vw,4.45rem)_minmax(0,1fr)_auto] items-center gap-x-2 rounded-2xl px-2.5 py-2 [scroll-margin-block:0.5rem] sm:gap-x-3 sm:px-2.5 ${
                     !available
-                      ? "border-transparent bg-[var(--surface-subtle)]"
+                      ? "opacity-80"
                       : checked
-                      ? "cursor-pointer border-[var(--text-primary)] bg-[var(--surface-subtle)]"
-                      : "cursor-pointer border-[var(--border-default)] hover:bg-[var(--surface-subtle)]"
+                      ? "cursor-pointer bg-[var(--surface-subtle)] ring-1 ring-inset ring-[var(--border-interactive)]"
+                      : "cursor-pointer hover:bg-[var(--surface-subtle)]"
                   } has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-[var(--focus-ring)]`}
                 >
                   <input
@@ -109,11 +114,6 @@ export default function TripVehicleChooser({
                       unoptimized
                       className="object-contain"
                     />
-                    {(v.id === "priority" || v.id === "mini" || v.id === "car") && (
-                      <span className="absolute -top-1 right-0 grid size-5 place-items-center rounded-full bg-[var(--accent-mint)] text-[#142238]">
-                        {v.id === "priority" ? <Zap size={13} /> : <Snowflake size={13} />}
-                      </span>
-                    )}
                   </span>
                   <span className="block min-w-0">
                     <span id={`${optionId}-name`} className="block text-sm font-semibold leading-snug tracking-tight text-[var(--text-primary)] sm:text-[15px]">
@@ -128,7 +128,6 @@ export default function TripVehicleChooser({
                         </span>
                         {available && (
                           <span className="inline-flex min-w-0 items-center gap-1">
-                            <Clock size={13} aria-hidden="true" className="shrink-0" />
                             {schedule
                               ? timing.isScheduled && timing.pickupTimeText
                                 ? `Pickup ${timing.pickupTimeText}`
@@ -150,16 +149,9 @@ export default function TripVehicleChooser({
                     <span id={`${optionId}-fare`} className="whitespace-nowrap text-[14px] font-semibold tabular-nums text-[var(--text-primary)] sm:text-base">
                       {available ? price : "Unavailable"}
                     </span>
-                    {available && (
-                      <span
-                        aria-hidden="true"
-                        className={`grid size-5 place-items-center rounded-full border ${
-                          checked
-                            ? "border-[var(--text-primary)] bg-[var(--accent-mint)] text-[#142238]"
-                            : "border-[var(--text-muted)] text-transparent"
-                        }`}
-                      >
-                        {checked && <Check size={13} strokeWidth={3} />}
+                    {checked && available && (
+                      <span aria-hidden="true" className="grid size-5 place-items-center rounded-full bg-[var(--accent-mint)] text-[#142238]">
+                        <Check size={13} strokeWidth={3} />
                       </span>
                     )}
                   </span>
@@ -167,6 +159,12 @@ export default function TripVehicleChooser({
               );
             })}
           </fieldset>
+          {mode === "passenger" && options.length > initialOptions.length && (
+            <button type="button" aria-expanded={showAll} onClick={() => setShowAll(value => !value)}
+              className="mt-1 flex min-h-11 w-full items-center justify-between gap-2 rounded-xl px-3 text-sm font-semibold hover:bg-[var(--surface-subtle)]">
+              {showAll ? "Fewer ride options" : "More ride options"} <ChevronDown size={16} aria-hidden="true" className={showAll ? "rotate-180" : ""} />
+            </button>
+          )}
           {mode === "passenger" && unavailable && isAvailable("car") && selected !== "car" && (
             <button type="button" onClick={() => onSelect("car")} className="mt-1 min-h-11 rounded-[8px] px-2 text-sm font-semibold text-[var(--text-primary)] underline underline-offset-4">
               Choose an intercity ride

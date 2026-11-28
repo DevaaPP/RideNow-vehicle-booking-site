@@ -1,6 +1,7 @@
 "use client";
 
 import axios from "axios";
+import { consumeSignInPhonePrompt, normalizeIndianMobile } from "@/lib/phoneVerificationPrompt";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeft,
@@ -42,28 +43,25 @@ export default function PhoneLinkModal() {
   const phoneInputId = useId();
   const otpInputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
-  // Listen for programmatic open requests (e.g. user clicked Book on /book)
+  // Phone entry is shown only after sign-in or on an intentional service request.
   useEffect(() => {
     const handleOpen = () => {
       setErrorMessage(null);
+      setSuccessMessage(null);
+      setStep("phone");
+      setOtp(["", "", "", "", "", ""]);
+      setMobileNumber(normalizeIndianMobile(userData?.mobileNumber || ""));
       setIsOpen(true);
     };
     window.addEventListener("open-phone-link-modal", handleOpen);
-    return () => window.removeEventListener("open-phone-link-modal", handleOpen);
-  }, []);
-
-  // Automatic check for logged in users without a verified phone number (e.g. Google login)
-  useEffect(() => {
-    if (userData && (!userData.mobileNumber || !userData.isMobileVerified)) {
-      const dismissed = sessionStorage.getItem("ridenow_phone_modal_dismissed");
-      if (!dismissed) {
-        const timer = setTimeout(() => setIsOpen(true), 1000);
-        return () => clearTimeout(timer);
-      }
-    } else if (userData?.isMobileVerified) {
+    if (userData?.isMobileVerified && userData.mobileNumber) {
+      consumeSignInPhonePrompt();
       setIsOpen(false);
+    } else if (userData && consumeSignInPhonePrompt()) {
+      handleOpen();
     }
-  }, [userData]);
+    return () => window.removeEventListener("open-phone-link-modal", handleOpen);
+  }, [userData?.isMobileVerified, userData?.mobileNumber, userData?._id]);
 
   useEffect(() => {
     if (countdown <= 0) return;
@@ -72,7 +70,6 @@ export default function PhoneLinkModal() {
   }, [countdown]);
 
   const handleDismiss = () => {
-    sessionStorage.setItem("ridenow_phone_modal_dismissed", "true");
     setIsOpen(false);
   };
 
@@ -144,7 +141,6 @@ export default function PhoneLinkModal() {
             })
           );
         }
-        sessionStorage.removeItem("ridenow_phone_modal_dismissed");
         setTimeout(() => {
           setIsOpen(false);
           setSuccessMessage(null);
@@ -200,11 +196,10 @@ export default function PhoneLinkModal() {
                   autoComplete="tel-national"
                   inputMode="numeric"
                   required
-                  maxLength={10}
                   placeholder="10-digit mobile number"
                   value={mobileNumber}
                   onChange={(e) =>
-                    setMobileNumber(e.target.value.replace(/\D/g, "").slice(0, 10))
+                    setMobileNumber(normalizeIndianMobile(e.target.value))
                   }
                   className="bg-transparent"
                 />
@@ -213,7 +208,7 @@ export default function PhoneLinkModal() {
 
             <div className={`${styles.notice} ${styles.success}`}>
               <ShieldCheck size={14} className="shrink-0" />
-              <span>Your pickup PIN and driver ETA will be delivered directly to your WhatsApp.</span>
+              <span>We’ll send a verification code to this number on WhatsApp.</span>
             </div>
 
             <div className="flex gap-2 pt-1">
