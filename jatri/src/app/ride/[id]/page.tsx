@@ -12,7 +12,8 @@ import {
 } from "lucide-react";
 import { HomeIcon } from "@/shared/components/icons/AppIcons";
 import Link from "next/link";
-import { getSocket, joinBookingRoom, leaveBookingRoom } from "@/lib/socket";
+import { fetchSocketToken, getSocket, joinBookingRoom, leaveBookingRoom } from "@/lib/socket";
+import { RIDER_TRACKING_TERMINAL, subscribeRiderLive } from "@/lib/riderLiveSocket";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -33,7 +34,7 @@ type BookingStatus =
   | "requested" | "awaiting_payment" | "confirmed"
   | "started"   | "completed"        | "cancelled"
   | "rejected"  | "expired"          | "auto_rematching"
-  | "no_drivers_available" | "scheduled";
+  | "no_drivers_available" | "scheduled" | "payment_failed" | "disputed";
 
 type PaymentStatus = "pending" | "paid" | "cash" | "failed" | "refunded";
 
@@ -113,6 +114,8 @@ const STATUS_CONFIG: Record<BookingStatus, {
   rejected:             { label: "Ride Rejected",       sublabel: "Driver couldn't accept the ride",       dot: "bg-red-400",     mapStatus: "completed" },
   expired:              { label: "Request Expired",     sublabel: "Booking request timed out",             dot: "bg-orange-400",  mapStatus: "completed" },
   auto_rematching:      { label: "Auto Re-matching",    sublabel: "Driver cancelled. Finding a new nearby driver...", dot: "bg-emerald-500 animate-pulse", mapStatus: "arriving" },
+  payment_failed:       { label: "Payment Failed",      sublabel: "This ride was not confirmed",            dot: "bg-red-500",    mapStatus: "completed" },
+  disputed:             { label: "Ride Under Review",   sublabel: "View your trips for the latest details",  dot: "bg-zinc-400",   mapStatus: "completed" },
   no_drivers_available: { label: "No Drivers",          sublabel: "No nearby drivers accepted",            dot: "bg-red-500",     mapStatus: "completed" },
 };
 
@@ -184,14 +187,14 @@ export default function RidePage() {
         const data = await res.json();
         if (data.success || data.alreadyConfirmed) {
           setBooking((prev) =>
-            prev
+            prev?._id === id && prev?.status === "awaiting_payment"
               ? ({
                   ...prev,
                   status: "confirmed",
                   paymentStatus: "cash",
                   pickupOtp: data.pickupOtp || prev.pickupOtp,
                 } as BookingDetails)
-              : null
+              : prev
           );
           return;
         } else {
@@ -206,14 +209,14 @@ export default function RidePage() {
         const data = await res.json();
         if (data.success || data.alreadyConfirmed) {
           setBooking((prev) =>
-            prev
+            prev?._id === id && prev?.status === "awaiting_payment"
               ? ({
                   ...prev,
                   status: "confirmed",
                   paymentStatus: "paid",
                   pickupOtp: data.pickupOtp || prev.pickupOtp,
                 } as BookingDetails)
-              : null
+              : prev
           );
           return;
         } else if (data.insufficientBalance) {
@@ -270,14 +273,14 @@ export default function RidePage() {
               const verifyData = await verifyRes.json();
               if (verifyData.success || verifyData.alreadyConfirmed) {
                 setBooking((prev) =>
-                  prev
+                  prev?._id === id && prev?.status === "awaiting_payment"
                     ? ({
                         ...prev,
                         status: "confirmed",
                         paymentStatus: "paid",
                         pickupOtp: verifyData.pickupOtp || prev.pickupOtp,
                       } as BookingDetails)
-                    : null
+                    : prev
                 );
               } else {
                 setPaymentError(verifyData.message || "Payment verification failed.");
@@ -312,7 +315,12 @@ export default function RidePage() {
   const [safetyCheckInError, setSafetyCheckInError] = useState(false);
   const checkInDismissed = useRef(false);
   const [routePolyline, setRoutePolyline] = useState<[number, number][]>([]);
-  const [isSocketConnected, setIsSocketConnected] = useState<boolean>(true);
+  const [isSocketConnected, setIsSocketConnected] = useState(false);
+  const feedVersion = useRef(0);
+  const currentDriver = useRef<string | undefined>(undefined);
+  const gpsTimestamp = useRef(0);
+  const renderedId = useRef(id);
+  renderedId.current = id;
 
   const handleConfirmSafe = async () => {
     if (safetyLoading) return;
@@ -465,16 +473,23 @@ export default function RidePage() {
   };
 
   /* ── FETCH ── */
-  const fetchBooking = async (silent = false) => {
+  const fetchBooking = async (silent = false, signal?: AbortSignal) => {
+    const version = feedVersion.current;
     try {
-      if (!silent) setLoading(true);
+      if (!silent) {
+        setError(null);
+        setLoading(true);
+      }
       const res  = await fetch(`/api/booking/${id}`, {
+        signal,
         cache: "no-store",
         headers: { "Cache-Control": "no-cache", Pragma: "no-cache" },
       });
       if (!res.ok) throw new Error("Failed to fetch booking");
       const data = await res.json();
-      setBooking(data);
+      if (signal?.aborted || renderedId.current !== id || data?._id !== id || version !== feedVersion.current) return;
+      setBooking((prev) => prev && prev._id === id && RIDER_TRACKING_TERMINAL.has(prev.status) ? prev : data);
+      if (typeof data.safetyStatus === "string") setSafetyStatus(data.safetyStatus);
 
       const p = extractCoords(data.pickupLocation);
       const d = extractCoords(data.dropLocation);
@@ -487,149 +502,79 @@ export default function RidePage() {
         if (drv) setDriverPos(drv);
       }
     } catch (e) {
-      if (!silent) setError(e instanceof Error ? e.message : "Something went wrong");
+      if (!silent && !signal?.aborted && renderedId.current === id) setError(e instanceof Error ? e.message : "Something went wrong");
     } finally {
-      if (!silent) setLoading(false);
+      if (!silent && !signal?.aborted && renderedId.current === id) setLoading(false);
     }
   };
 
-  /* ── FAST POLLING FALLBACK VIA /api/booking/[id]/status ── */
-  const pollBookingStatus = async () => {
-    if (!id) return;
-    try {
-      const res = await fetch(`/api/booking/${id}/status`, {
-        cache: "no-store",
-        headers: { "Cache-Control": "no-cache", Pragma: "no-cache" },
-      });
-      if (!res.ok) return;
-      const data = await res.json();
-      if (!data?.status) return;
-
-      // 1. Update driver coordinates dynamically
-      if (data.driverLocation && Array.isArray(data.driverLocation) && data.driverLocation.length >= 2) {
-        setDriverPos(data.driverLocation);
-      }
-
-      // 2. Sync booking status, driver & payment updates
-      setBooking((prev) => {
-        if (!prev) return null;
-        let hasChanges = false;
-        const updated = { ...prev };
-
-        if (data.status && prev.status !== data.status) {
-          updated.status = data.status;
-          hasChanges = true;
-        }
-        if (data.paymentStatus && prev.paymentStatus !== data.paymentStatus) {
-          updated.paymentStatus = data.paymentStatus;
-          hasChanges = true;
-        }
-        if (data.driver && (!prev.driver || prev.driver._id !== data.driver._id)) {
-          updated.driver = data.driver;
-          hasChanges = true;
-        }
-        if (data.vehicle && !prev.vehicle) {
-          updated.vehicle = data.vehicle;
-          hasChanges = true;
-        }
-        if (data.pickupOtp && !prev.pickupOtp) {
-          updated.pickupOtp = data.pickupOtp;
-          hasChanges = true;
-        }
-        if (data.dropOtp && !prev.dropOtp) {
-          updated.dropOtp = data.dropOtp;
-          hasChanges = true;
-        }
-        if (typeof data.isPanicActive === "boolean" && prev.isPanicActive !== data.isPanicActive) {
-          updated.isPanicActive = data.isPanicActive;
-          hasChanges = true;
-        }
-
-        return hasChanges ? updated : prev;
-      });
-
-      if (data.safetyStatus) {
-        setSafetyStatus(data.safetyStatus);
-      }
-    } catch (err) {
-      console.debug("Status polling fallback error:", err);
-    }
-  };
-
-  useEffect(() => { 
-    fetchBooking(); 
-
-    // Dynamic adaptive polling:
-    // Polls frequently so passenger screen updates with zero delay even on poor cellular connection
-    const pollInterval = isSocketConnected ? 3000 : 2000;
-    const interval = setInterval(() => {
-      pollBookingStatus();
-    }, pollInterval);
-
-    return () => clearInterval(interval);
-  }, [id, isSocketConnected]);
-
-  /* ── SOCKET & ROOM LIFECYCLE ── */
   useEffect(() => {
-    if (!id) return;
-    const bookingIdStr = String(id);
-    const passengerId = (booking?.user as any)?._id || (booking?.user ? String(booking.user) : undefined);
-    const socket = getSocket(passengerId ? { userId: passengerId } : undefined);
-    if (passengerId) {
-      socket.emit("identity", passengerId);
-    }
+    if (typeof id !== "string") return;
+    const controller = new AbortController();
+    feedVersion.current++;
+    gpsTimestamp.current = 0;
+    currentDriver.current = undefined;
+    setBooking(null);
+    setDriverPos(null);
+    setPickupPos(null);
+    setDropPos(null);
+    setRoutePolyline([]);
+    setIsSocketConnected(false);
+    void fetchBooking(false, controller.signal);
+    return () => controller.abort();
+  }, [id]);
 
-    // Register room with auto-rejoin on reconnect
-    joinBookingRoom(bookingIdStr);
+  const canTrack = !loading && !error && booking?._id === id &&
+    !RIDER_TRACKING_TERMINAL.has(booking?.status ?? "");
 
-    setIsSocketConnected(socket.connected);
+  useEffect(() => {
+    if (typeof id !== "string" || !canTrack) return;
+    return subscribeRiderLive(id, {
+      onSnapshot(data) {
+        const { bookingId, driverLocation, ...fields } = data as unknown as Omit<Partial<BookingDetails>, "_id"> & {
+          bookingId: string; driverLocation: unknown; safetyStatus?: string | null;
+        };
+        feedVersion.current++;
+        const nextDriver = fields.driver?._id;
+        if (nextDriver !== currentDriver.current) gpsTimestamp.current = 0;
+        currentDriver.current = nextDriver;
+        if (!gpsTimestamp.current) {
+          const point = extractCoords(driverLocation);
+          setDriverPos(point?.every(Number.isFinite) ? point : null);
+        }
+        setBooking((prev) => {
+          if (!prev || prev._id !== bookingId || RIDER_TRACKING_TERMINAL.has(prev.status)) return prev;
+          return { ...prev, ...fields, driver: fields.driver ?? undefined, vehicle: fields.vehicle ?? undefined };
+        });
+        if (typeof fields.safetyStatus === "string") setSafetyStatus(fields.safetyStatus);
+        if (fields.status !== "confirmed") setChatOpen(false);
+        setIsSocketConnected(true);
+      },
+      onPosition({ latitude, longitude, timestamp }) {
+        if (timestamp < gpsTimestamp.current) return;
+        gpsTimestamp.current = timestamp;
+        setDriverPos([latitude, longitude]);
+      },
+      onWaiting() {
+        gpsTimestamp.current = 0;
+        setIsSocketConnected(false);
+      },
+      onEnded: () => setError("This ride is no longer available."),
+    });
+  }, [id, canTrack]);
 
-    const onConnect = () => {
-      setIsSocketConnected(true);
-      fetchBooking(true);
-    };
-    const onDisconnect = () => setIsSocketConnected(false);
-    const onConnectError = () => setIsSocketConnected(false);
-
-    socket.on("connect", onConnect);
-    socket.on("disconnect", onDisconnect);
-    socket.on("connect_error", onConnectError);
-
-    const handleDriverLocation = (data: any) => {
-      if (data?.latitude && data?.longitude) {
-        setDriverPos([data.latitude, data.longitude]);
-      }
-    };
-    const handleBookingUpdated = (data: any) => {
-      setBooking(prev => prev ? { ...prev, ...data } : null);
-      if (data.status && data.status !== "confirmed") setChatOpen(false);
-    };
-    const handleBookingStatusUpdate = (data: any) => {
-      setBooking(prev => prev ? { ...prev, ...data } : null);
-      if (data.status && data.status !== "confirmed") setChatOpen(false);
-    };
-    const handleDriverAssigned = (data: any) => {
-      setBooking(prev => prev ? { ...prev, driver: data.driver, driverMobileNumber: data.driverMobileNumber } : null);
-    };
-    const handleRematchStarted = () => fetchBooking(true);
-    const handleRematchSearching = () => fetchBooking(true);
-    const handleRematchSuccess = () => fetchBooking(true);
-    const handleSafetyCheckin = (data: any) => {
-      if (data.safetyStatus) setSafetyStatus(data.safetyStatus);
-      if (data.isPanicActive) setBooking(prev => prev ? { ...prev, isPanicActive: true } : null);
-    };
-
-    socket.on("driver-location", handleDriverLocation);
-    socket.on("booking-updated", handleBookingUpdated);
-    socket.on("booking-status-update", handleBookingStatusUpdate);
-    socket.on("driver-assigned", handleDriverAssigned);
-    socket.on("auto-rematch-started", handleRematchStarted);
-    socket.on("auto-rematch-searching", handleRematchSearching);
-    socket.on("auto-rematch-success", handleRematchSuccess);
-    socket.on("safety-checkin-updated", handleSafetyCheckin);
+  // Calls and chat still use the existing participant room. Lifecycle and GPS
+  // are only applied from the authenticated rider-specific feed above.
+  useEffect(() => {
+    if (typeof id !== "string" || !canTrack) return;
+    const bookingIdStr = id;
+    const socket = getSocket();
+    let active = true;
+    void fetchSocketToken().then((token) => { if (active && token) joinBookingRoom(bookingIdStr); });
+    const forThisRide = (data: any) => String(data?.bookingId ?? data?.rideId ?? "") === bookingIdStr;
 
     const handleIncomingCall = (data: any) => {
-      if (data && data.callerRole === "driver") {
+      if (forThisRide(data) && data.callerRole === "driver") {
         setIncomingCall({
           isOpen: true,
           callerName: data.callerName || booking?.driver?.name || "Driver",
@@ -639,13 +584,15 @@ export default function RidePage() {
       }
     };
 
-    const handleCallRejected = () => {
+    const handleCallRejected = (data: any) => {
+      if (!forThisRide(data)) return;
       alert("Call was declined.");
       setActiveCall(null);
       setIncomingCall(null);
     };
 
-    const handleCallEnded = () => {
+    const handleCallEnded = (data: any) => {
+      if (!forThisRide(data)) return;
       setActiveCall(null);
       setIncomingCall(null);
     };
@@ -655,23 +602,13 @@ export default function RidePage() {
     socket.on("call-ended", handleCallEnded);
 
     return () => {
+      active = false;
       leaveBookingRoom(bookingIdStr);
-      socket.off("connect", onConnect);
-      socket.off("disconnect", onDisconnect);
-      socket.off("connect_error", onConnectError);
-      socket.off("driver-location", handleDriverLocation);
-      socket.off("booking-updated", handleBookingUpdated);
-      socket.off("booking-status-update", handleBookingStatusUpdate);
-      socket.off("driver-assigned", handleDriverAssigned);
-      socket.off("auto-rematch-started", handleRematchStarted);
-      socket.off("auto-rematch-searching", handleRematchSearching);
-      socket.off("auto-rematch-success", handleRematchSuccess);
-      socket.off("safety-checkin-updated", handleSafetyCheckin);
       socket.off("incoming-call", handleIncomingCall);
       socket.off("call-rejected", handleCallRejected);
       socket.off("call-ended", handleCallEnded);
     };
-  }, [id]);
+  }, [id, canTrack]);
 
   /* ── ROUTE DEVIATION MONITORING EFFECT ── */
   useEffect(() => {
@@ -838,7 +775,7 @@ export default function RidePage() {
   const cfg         = STATUS_CONFIG[status];
   const mapStatus   = cfg.mapStatus;
   const isActive    = ["requested", "awaiting_payment", "confirmed", "started", "scheduled"].includes(status);
-  const isFailed    = ["cancelled", "rejected", "expired", "no_drivers_available"].includes(status);
+  const isFailed    = RIDER_TRACKING_TERMINAL.has(status) && status !== "completed";
   const isCompleted = status === "completed";
   /* chat only when driver heading to pickup, not yet started */
   const canChat     = status === "confirmed";
@@ -933,10 +870,10 @@ export default function RidePage() {
             <span className={`w-2 h-2 rounded-full ${cfg.dot}`} />
             <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)]">{cfg.label}</span>
           </div>
-          {!isSocketConnected && (
+          {canTrack && !isSocketConnected && (
             <div className="flex items-center gap-1.5 bg-[#ffdc89] text-[#40280e] px-2.5 py-1 rounded-[8px] border border-[#9a621c] font-mono text-[10px] font-bold uppercase tracking-wider">
               <span className="w-1.5 h-1.5 rounded-full bg-[#142238] animate-pulse" />
-              <span>Reconnecting…</span>
+              <span role="status">Live tracking reconnecting…</span>
             </div>
           )}
         </motion.div>
@@ -953,7 +890,7 @@ export default function RidePage() {
             <Link href="/bookings" className="inline-flex min-h-9 items-center gap-1.5 rounded-[6px] text-sm font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
               <ArrowLeft size={15} aria-hidden="true" /> Your trips
             </Link>
-            {!isSocketConnected && <span className="text-xs font-medium text-[var(--text-secondary)]">Refreshing by network</span>}
+            {canTrack && !isSocketConnected && <span className="text-xs font-medium text-[var(--text-secondary)]">Showing last known state</span>}
           </div>
           <div className="mt-2 flex items-center justify-between gap-4">
             <div>
@@ -1008,7 +945,7 @@ export default function RidePage() {
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <p className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)] leading-tight truncate">{cfg.label}</p>
-                    {!isSocketConnected && (
+                    {canTrack && !isSocketConnected && (
                       <span className="text-[8px] font-mono font-bold uppercase bg-[#ffdc89] text-[#40280e] px-1.5 py-0.5 rounded-[4px] border border-amber-600">
                         Reconnecting
                       </span>

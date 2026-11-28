@@ -6,6 +6,8 @@ import helmet from "helmet"
 import { Server } from "socket.io"
 import crypto from "crypto"
 import mongoose from "mongoose"
+import { makeRiderLiveFeed, riderLivePipeline } from "./riderLiveFeed.js";
+import { readRiderSnapshot } from "./riderSnapshot.js";
 import { getTrackingExpiry, isTerminalBookingStatus, isTrackingTokenExpired, sanitizePublicTrackingEvent } from "./trackingSecurity.js"
 
 import { createSocketRateLimiter, directRidePayload, hasRiderFields, installLiveGpsHandler, installSocketRateLimit, isDispatchOffer, isTripParticipant, stripRiderFields } from "./rideEventPolicy.js";
@@ -100,6 +102,7 @@ app.get(["/", "/health"], (req, res) => {
     status: "ok",
     service: "RideNow Realtime Socket Gateway",
     uptimeSeconds: Math.floor(process.uptime()),
+    riderLiveReady: riderLiveFeed.isReady,
     connectedSockets: io?.engine?.clientsCount ?? io?.sockets?.sockets?.size ?? 0,
     timestamp: new Date().toISOString(),
   });
@@ -121,6 +124,36 @@ async function findSocketBooking(bookingId) {
     { projection: { user: 1, driver: 1, shareToken: 1, status: 1, shareTokenExpiresAt: 1, createdAt: 1, isScheduled: 1, scheduledPickupTime: 1 } }
   );
 }
+
+const riderLiveFeed = makeRiderLiveFeed({
+  openStream: () => mongoose.connection.db.collection("bookings").watch(riderLivePipeline, {
+    maxAwaitTimeMS: 2_000, timeoutMS: 15_000,
+  }),
+  readSnapshot: (id, users) => readRiderSnapshot(mongoose.connection.db, new mongoose.Types.ObjectId(id), users),
+});
+
+const riderLive = io.of("/rider-live");
+riderLive.use(async (socket, next) => {
+  const { token, bookingId } = socket.handshake.auth ?? {};
+  const rider = verifySocketToken(token);
+  const id = canonicalBookingId(bookingId);
+  if (!id || !rider?.userId || !mongoose.Types.ObjectId.isValid(rider.userId) || !rider.exp) {
+    return next(new Error("Rider sign-in required"));
+  }
+  try {
+    const user = await User.findById(rider.userId).select("_id isVendorBlocked").lean().maxTimeMS(5_000);
+    if (!user || user.isVendorBlocked) return next(new Error("Rider sign-in required"));
+    socket.data.riderSubscription = { id, userId: String(user._id) };
+    next();
+  } catch {
+    next(new Error("Live feed unavailable"));
+  }
+});
+riderLive.on("connection", (socket) => {
+  const { id, userId } = socket.data.riderSubscription;
+  riderLiveFeed.subscribe(socket, id, userId);
+});
+riderLiveFeed.start();
 
 async function emitToBookingRoom(bookingId, event, data, excludeSocketId = null, knownBooking) {
   const id = canonicalBookingId(bookingId);
@@ -539,7 +572,10 @@ io.on("connection", (socket) => {
   installLiveGpsHandler(socket, {
     canonicalBookingId,
     findBooking: findSocketBooking,
-    publish: emitToBookingRoom,
+    publish: (id, event, data, from, booking) => {
+      riderLiveFeed.publishPosition(id, booking, data);
+      return emitToBookingRoom(id, event, data, from, booking);
+    },
     revokeObservers: revokePublicTrackingObservers,
   });
 
@@ -658,6 +694,7 @@ process.on("SIGTERM", async () => {
   try {
     await baileysService.destroy();
   } catch (e) {}
+  await riderLiveFeed.stop();
   io.close(() => {
     mongoose.connection.close(false).then(() => {
       console.log("MongoDB connection closed. Exiting process.");
