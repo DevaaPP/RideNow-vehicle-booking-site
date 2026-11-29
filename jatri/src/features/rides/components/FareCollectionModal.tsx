@@ -13,6 +13,8 @@ import {
   Wallet,
 } from "lucide-react";
 import AccessibleDialog from "@/shared/components/AccessibleDialog";
+import VendorFareBreakdown from "@/features/partner/components/VendorFareBreakdown";
+import { vendorCashCollected, vendorRupees, type VendorFareSplit } from "@/lib/vendorFareSettlement";
 
 interface FareCollectionModalProps {
   isOpen: boolean;
@@ -22,6 +24,7 @@ interface FareCollectionModalProps {
     fare: number;
     partnerAmount?: number;
     adminCommission?: number;
+    vendorFareSplit?: VendorFareSplit;
     paymentStatus: string;
     paymentMethod?: string;
     walletAmountPaid?: number;
@@ -42,24 +45,24 @@ export default function FareCollectionModal({
 }: FareCollectionModalProps) {
   if (!isOpen || !booking) return null;
 
-  const grossFare = Math.round(Number(booking.fare)) || 0;
+  const split = booking.vendorFareSplit;
+  const grossFare = split ? vendorRupees(split.grossPaise) : Math.round(Number(booking.fare)) || 0;
   const adminCommission =
     typeof booking.adminCommission === "number" && booking.adminCommission >= 0
       ? Math.round(booking.adminCommission)
       : Math.round(grossFare * 0.15);
-  const netPartnerPayout =
+  const netPartnerPayout = split ? vendorRupees(split.netPaise) :
     typeof booking.partnerAmount === "number" && booking.partnerAmount >= 0
       ? Math.round(booking.partnerAmount)
       : Math.max(0, grossFare - adminCommission);
 
-  const isCash = booking.paymentStatus === "cash" || booking.paymentMethod === "cash";
-  const walletPaid = Math.round(Number((booking as any).walletAmountPaid || 0));
-  const cashAmountDue =
-    typeof (booking as any).cashAmountDue === "number" && (booking as any).cashAmountDue >= 0
-      ? Math.round((booking as any).cashAmountDue)
-      : isCash
-      ? Math.max(0, grossFare - walletPaid)
-      : 0;
+  const isCash = booking.paymentStatus === "cash" || (!split && booking.paymentMethod === "cash");
+  const walletPaid = split ? (booking.walletAmountPaid ?? 0) : Math.round(Number(booking.walletAmountPaid || 0));
+  const cashAmountDue = !isCash ? 0 : split
+    ? vendorRupees(vendorCashCollected(split, walletPaid))
+    : typeof booking.cashAmountDue === "number" && booking.cashAmountDue >= 0
+      ? Math.round(booking.cashAmountDue)
+      : Math.max(0, grossFare - walletPaid);
 
   const customerName = booking.user?.name || "Customer";
   const driverName = booking.driver?.name || "Driver Partner";
@@ -109,7 +112,7 @@ export default function FareCollectionModal({
               <p className="text-[11px] text-[#4d6374] dark:text-[#b3cbd1] font-medium">
                 {walletPaid > 0 && cashAmountDue > 0
                   ? `Total Trip Fare: ₹${grossFare} (₹${walletPaid} paid via Wallet)`
-                  : "Gross Trip Fare (Inclusive of GST & Platform fees)"}
+                  : "Total charged to the rider"}
               </p>
             </div>
 
@@ -133,7 +136,7 @@ export default function FareCollectionModal({
                   {perspective === "vendor"
                     ? `Payment mode is ${
                         walletPaid > 0 ? "PARTIAL CASH" : "CASH"
-                      }. Please collect ₹${cashAmountDue} from ${customerName}. Platform commission will be automatically reconciled in your Driver Wallet.`
+                      }. Please collect ₹${cashAmountDue} from ${customerName}. Your Driver Wallet shows how this cash payment was reconciled.`
                     : `Please hand over ₹${cashAmountDue} cash directly to ${driverName}. No additional tip or fees are required.`}
                 </p>
               </div>
@@ -143,13 +146,13 @@ export default function FareCollectionModal({
                   <CheckCircle2 size={17} className="text-emerald-700 dark:text-emerald-400 shrink-0" />
                   <span>
                     {perspective === "vendor"
-                      ? "Do Not Collect Cash — Paid Online"
-                      : "Paid Online — No Cash Required"}
+                      ? "Do Not Collect Cash — Paid Digitally"
+                      : "Paid Digitally — No Cash Required"}
                   </span>
                 </div>
                 <p className="text-[11px] text-emerald-900/90 dark:text-emerald-300/90 font-medium leading-relaxed">
                   {perspective === "vendor"
-                    ? `Customer paid ₹${grossFare} digitally. Guaranteed net payout of ₹${netPartnerPayout} is recorded in your Driver Wallet.`
+                    ? `Customer paid ₹${grossFare} digitally. Your net fare is ₹${netPartnerPayout} before any older wallet dues.`
                     : `Your payment of ₹${grossFare} was successfully processed digitally. You are all set!`}
                 </p>
               </div>
@@ -161,6 +164,7 @@ export default function FareCollectionModal({
                 <p className="text-[10px] font-bold uppercase tracking-wider text-[#4d6374] dark:text-[#b3cbd1]">
                   Driver Earnings Breakdown
                 </p>
+                {booking.vendorFareSplit ? <VendorFareBreakdown split={booking.vendorFareSplit} /> : <>
                 <div className="flex justify-between text-[#142238] dark:text-[#f3f8f6]">
                   <span className="text-[#4d6374] dark:text-[#b3cbd1]">Customer Gross Fare:</span>
                   <span className="font-mono font-bold">₹{grossFare}</span>
@@ -168,17 +172,18 @@ export default function FareCollectionModal({
                 {walletPaid > 0 && (
                   <div className="flex justify-between text-emerald-700 dark:text-emerald-400">
                     <span>Paid via Customer Wallet:</span>
-                    <span className="font-mono font-bold">+₹{walletPaid}</span>
+                    <span className="font-mono font-bold">₹{walletPaid}</span>
                   </div>
                 )}
                 <div className="flex justify-between text-[#E34222] dark:text-[#E06A50]">
-                  <span>Platform Commission (15%):</span>
+                  <span>Recorded platform deduction:</span>
                   <span className="font-mono font-bold">-₹{adminCommission}</span>
                 </div>
                 <div className="pt-2 border-t border-[#b3c8ca] dark:border-[#4e697f] flex justify-between text-[#213650] dark:text-[#91f2ce] font-extrabold text-sm">
                   <span>Net Driver Earnings:</span>
                   <span className="font-mono text-sm">₹{netPartnerPayout}</span>
                 </div>
+                </>}
               </div>
             ) : (
               <div className="bg-[#e8f2ef] dark:bg-[#263d54] border border-[#b3c8ca] dark:border-[#4e697f] rounded-[10px] p-3.5 space-y-1.5 text-xs text-[#142238] dark:text-[#f3f8f6]">

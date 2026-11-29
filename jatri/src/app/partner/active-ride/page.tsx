@@ -25,6 +25,8 @@ import { haversineKm } from "@/lib/routeUtils";
 import { useWakeLock } from "@/shared/hooks/useWakeLock";
 import { usePartnerDialogFocus } from "@/features/partner/components/usePartnerDialogFocus";
 import FareCollectionModal from "@/features/rides/components/FareCollectionModal";
+import VendorFareBreakdown, { formatVendorPaise } from "@/features/partner/components/VendorFareBreakdown";
+import type { VendorFareSplit } from "@/lib/vendorFareSettlement";
 
 const LiveRideMap = nextDynamic(() => import("@/features/maps/components/LiveTrackingMap"), { ssr: false });
 
@@ -57,6 +59,7 @@ export interface IBooking {
   fare: number;
   adminCommission?: number;
   partnerAmount?: number;
+  vendorFareSplit?: VendorFareSplit;
   status: BookingStatus;
   paymentStatus: PaymentStatus;
   settlementStatus?: "pending" | "success" | "failed";
@@ -1702,25 +1705,29 @@ function CompletedScreen({ booking }: { booking: IBooking }) {
           <p className="text-[var(--text-secondary)] text-xs text-center mb-6">You have successfully dropped the customer.</p>
 
           <div className="bg-[var(--surface-raised)] border border-[var(--border-default)] rounded-[14px] p-5 mb-4 ">
-            <p className="text-[var(--text-secondary)] text-[10px] font-semibold mb-1 text-center">Net Earnings Credited</p>
+            <p className="text-[var(--text-secondary)] text-[10px] font-semibold mb-1 text-center">Net Driver Fare</p>
             <p className="text-[var(--midnight)] dark:text-emerald-400 text-3xl sm:text-4xl font-bold flex items-center justify-center gap-1 mb-4 tabular-nums">
-              <IndianRupee size={28} strokeWidth={2.5} /> {booking.partnerAmount || Math.round(booking.fare * 0.9)}
+              {booking.vendorFareSplit ? formatVendorPaise(booking.vendorFareSplit.netPaise) : <>
+                <IndianRupee size={28} strokeWidth={2.5} /> {booking.partnerAmount ?? Math.round(booking.fare * 0.85)}
+              </>}
             </p>
 
             {/* Itemized Price Confirmation */}
             <div className="space-y-2 border-t border-[var(--border-default)] pt-3 pb-3 text-xs">
+              {booking.vendorFareSplit ? <VendorFareBreakdown split={booking.vendorFareSplit} /> : <>
               <div className="flex justify-between text-[var(--text-secondary)] font-medium">
                 <span>Customer Gross Fare:</span>
                 <span className="tabular-nums text-[var(--text-primary)] font-semibold">₹{booking.fare}</span>
               </div>
               <div className="flex justify-between text-[var(--text-secondary)] font-medium">
-                <span>Platform Commission (10%):</span>
-                <span className="tabular-nums text-[#992f22] dark:text-[#ffab9c] font-semibold">-₹{booking.adminCommission || Math.round(booking.fare * 0.1)}</span>
+                <span>Recorded platform deduction:</span>
+                <span className="tabular-nums text-[#992f22] dark:text-[#ffab9c] font-semibold">-₹{booking.adminCommission ?? Math.round(booking.fare * 0.15)}</span>
               </div>
               <div className="flex justify-between text-[var(--text-primary)] font-bold border-t border-[var(--border-default)] pt-2">
                 <span className="text-[var(--midnight)] dark:text-emerald-400">Net Driver Payout:</span>
-                <span className="tabular-nums text-[var(--midnight)] dark:text-emerald-400 text-sm">₹{booking.partnerAmount || Math.round(booking.fare * 0.9)}</span>
+                <span className="tabular-nums text-[var(--midnight)] dark:text-emerald-400 text-sm">₹{booking.partnerAmount ?? Math.round(booking.fare * 0.85)}</span>
               </div>
+              </>}
             </div>
 
             <div className="flex items-center justify-between text-xs border-t border-[var(--border-default)] pt-3">
@@ -1730,7 +1737,7 @@ function CompletedScreen({ booking }: { booking: IBooking }) {
                   ? "bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700/60"
                   : "bg-emerald-100 dark:bg-emerald-950/60 text-[var(--midnight)] dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700/60"
               }`}>
-                {booking.paymentStatus === "cash" ? "Cash (Keep Full Fare)" : "Online Wallet Credited"}
+                {booking.paymentStatus === "cash" ? "Cash collected" : "Paid digitally"}
               </span>
             </div>
 

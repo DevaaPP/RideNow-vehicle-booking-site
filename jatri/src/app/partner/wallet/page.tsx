@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import Footer from "@/shared/components/Footer";
+import { isRideRemittance, walletRowAmount, walletRowHint } from "@/lib/vendorWalletPresentation";
 import { loadRazorpayScript } from "@/lib/loadRazorpay";
 import { usePartnerDialogFocus } from "@/features/partner/components/usePartnerDialogFocus";
 
@@ -232,7 +233,7 @@ export default function PartnerWalletPage() {
       t.transactionType === "WITHDRAWAL" || t.category === "withdrawal";
 
     if (activeFilter === "earning") return isEarning;
-    if (activeFilter === "commission") return isCommission;
+    if (activeFilter === "commission") return isCommission || isRideRemittance(t);
     if (activeFilter === "dues") return isDues;
     if (activeFilter === "withdrawal") return isWithdrawal;
     return true;
@@ -613,7 +614,9 @@ export default function PartnerWalletPage() {
                                 ? "Platform Dues Settled"
                                 : isCash
                                 ? "Cash Ride Collected"
-                                : "Platform Commission"}
+                                : isRideRemittance(tx)
+                                ? "Cash to remit"
+                                : isCommission ? "Vendor Commission" : (tx.transactionType || "Transaction")}
                             </span>
                             <span
                               className={`text-[10px] font-bold px-2 py-0.5 rounded-[4px] ${
@@ -649,10 +652,10 @@ export default function PartnerWalletPage() {
                             isEarning || isCash ? "text-[var(--accent-ink)]" : "text-[var(--text-primary)]"
                           }`}
                         >
-                          {isEarning || isCash ? "+" : "-"}₹{tx.amount.toLocaleString("en-IN")}
+                          {walletRowAmount(tx)}
                         </div>
                         <span className="text-[10px] font-semibold text-[var(--text-secondary)] capitalize">
-                          {tx.status}
+                          {walletRowHint(tx) || tx.status}
                         </span>
                       </div>
                     </div>

@@ -14,6 +14,8 @@ import Booking from "@/models/booking.model";
 import Payment, { IPayment } from "@/models/payment.model";
 import { transitionBookingState } from "@/lib/bookingStateMachine";
 import { calculateCommissionSplit } from "@/lib/commission";
+import { vendorRupees } from "@/lib/vendorFareSettlement";
+import { reconcileVendorFareRiderDues } from "@/lib/postVendorFareSettlement";
 import { generateSecureOtp } from "@/lib/cryptoOtp";
 import { recoverCustomerOutstandingDues } from "@/lib/cancellationEngine";
 import { Types } from "mongoose";
@@ -127,8 +129,11 @@ export async function createPaymentOrder(params: CreateOrderParams) {
   const dues = booking.cancellationDuesIncluded || 0;
   const rideFareOnly = Math.max(0, booking.fare - dues);
   const { adminCommission, partnerAmount } = calculateCommissionSplit(rideFareOnly);
-  const platformRevenue = adminCommission + platformFee + dues;
-  const driverEarnings = partnerAmount;
+  const vendor = booking.vendorFareSplit;
+  const platformRevenue = vendor
+    ? vendorRupees(vendor.commissionPaise + vendor.riderBookingFeePaise)
+    : adminCommission + platformFee + dues;
+  const driverEarnings = vendor ? vendorRupees(vendor.netPaise) : partnerAmount;
 
   await Payment.create({
     booking: booking._id,
@@ -140,6 +145,13 @@ export async function createPaymentOrder(params: CreateOrderParams) {
     rideFare: booking.fare,
     platformRevenue,
     driverEarnings,
+    ...(vendor ? {
+      riderTax: vendorRupees(vendor.riderTaxPaise),
+      riderDues: vendorRupees(vendor.riderDuesPaise),
+      vendorCommission: vendorRupees(vendor.commissionPaise),
+      riderBookingFee: vendorRupees(vendor.riderBookingFeePaise),
+      vendorFareVersion: vendor.version,
+    } : {}),
     currency: "INR",
     idempotencyKey: effectiveIdempotencyKey,
   });
@@ -204,7 +216,7 @@ export async function verifyPayment(params: VerifyPaymentParams) {
 
   // 3. Update Payment record to SUCCESS
   const payment = await Payment.findOneAndUpdate(
-    { orderId },
+    booking.vendorFareSplit ? { orderId, booking: booking._id } : { orderId },
     {
       $set: {
         transactionId: paymentId,
@@ -213,8 +225,9 @@ export async function verifyPayment(params: VerifyPaymentParams) {
         gatewayResponse: { paymentId, orderId, verifiedAt: new Date() },
       },
     },
-    { new: true, upsert: true }
+    { returnDocument: "after", upsert: !booking.vendorFareSplit }
   );
+  if (!payment) throw new Error("Payment order not found for this booking");
 
   // 4. Update Booking and generate pickup OTP if not set
   booking.paymentStatus = "paid";
@@ -223,7 +236,7 @@ export async function verifyPayment(params: VerifyPaymentParams) {
     booking.pickupOtpExpires = new Date(Date.now() + 60 * 60 * 1000);
   }
 
-  booking.adminCommission = payment.platformRevenue;
+  booking.adminCommission = payment.vendorCommission ?? payment.platformRevenue;
   booking.partnerAmount = payment.driverEarnings;
 
   // Transition booking to confirmed via State Machine
@@ -235,7 +248,7 @@ export async function verifyPayment(params: VerifyPaymentParams) {
       paymentStatus: "paid",
       pickupOtp: booking.pickupOtp,
       pickupOtpExpires: booking.pickupOtpExpires,
-      adminCommission: payment.platformRevenue,
+      adminCommission: booking.adminCommission,
       partnerAmount: payment.driverEarnings,
     },
   });
@@ -243,11 +256,15 @@ export async function verifyPayment(params: VerifyPaymentParams) {
   // 5. Recover customer outstanding cancellation dues if included in this ride
   if (booking.user && booking.cancellationDuesIncluded && booking.cancellationDuesIncluded > 0) {
     try {
-      await recoverCustomerOutstandingDues({
-        userId: booking.user,
-        paidAmount: booking.cancellationDuesIncluded,
-        bookingId: booking._id,
-      });
+      if (booking.vendorFareSplit) {
+        await reconcileVendorFareRiderDues(booking._id);
+      } else {
+        await recoverCustomerOutstandingDues({
+          userId: booking.user,
+          paidAmount: booking.cancellationDuesIncluded,
+          bookingId: booking._id,
+        });
+      }
     } catch (recErr: any) {
       logger.error("payment.verify.dues_recovery_failed", {
         bookingId: String(booking._id),
@@ -398,7 +415,7 @@ export async function handleRazorpayWebhook(
             booking.pickupOtp = generateSecureOtp(4);
             booking.pickupOtpExpires = new Date(Date.now() + 60 * 60 * 1000);
           }
-          booking.adminCommission = paymentDoc.platformRevenue;
+          booking.adminCommission = paymentDoc.vendorCommission ?? paymentDoc.platformRevenue;
           booking.partnerAmount = paymentDoc.driverEarnings;
           await booking.save();
 
@@ -411,7 +428,7 @@ export async function handleRazorpayWebhook(
               paymentStatus: "paid",
               pickupOtp: booking.pickupOtp,
               pickupOtpExpires: booking.pickupOtpExpires,
-              adminCommission: paymentDoc.platformRevenue,
+              adminCommission: booking.adminCommission,
               partnerAmount: paymentDoc.driverEarnings,
             },
           });
@@ -419,11 +436,15 @@ export async function handleRazorpayWebhook(
           // Recover customer outstanding cancellation dues if included in this ride
           if (booking.user && booking.cancellationDuesIncluded && booking.cancellationDuesIncluded > 0) {
             try {
-              await recoverCustomerOutstandingDues({
-                userId: booking.user,
-                paidAmount: booking.cancellationDuesIncluded,
-                bookingId: booking._id,
-              });
+              if (booking.vendorFareSplit) {
+                await reconcileVendorFareRiderDues(booking._id);
+              } else {
+                await recoverCustomerOutstandingDues({
+                  userId: booking.user,
+                  paidAmount: booking.cancellationDuesIncluded,
+                  bookingId: booking._id,
+                });
+              }
             } catch (recErr: any) {
               logger.error("payment.webhook.dues_recovery_failed", {
                 bookingId: String(booking._id),

@@ -1,4 +1,5 @@
-﻿import mongoose, { Schema, Document, Types } from "mongoose";
+import type { VendorFareSplit } from "@/lib/vendorFareSettlement";
+import mongoose, { Schema, Document, Types } from "mongoose";
 
 export type BookingStatus =
   | "requested"
@@ -100,6 +101,8 @@ export interface IBooking extends Document {
   driverMobileNumber?: string;
   adminCommission: number;
   partnerAmount: number;
+  vendorFareSplit?: VendorFareSplit;
+  vendorFareRiderDuesReconciledAt?: Date;
   pickupOtp: string;
   pickupOtpExpires: Date;
   pickupOtpFailedAttempts?: number;
@@ -292,6 +295,22 @@ partnerAmount: {
   type: Number,
   default: 0,
 },
+    vendorFareSplit: {
+      type: new Schema<VendorFareSplit>({
+        version: Number,
+        commissionBps: Number,
+        grossPaise: Number,
+        transportPaise: Number,
+        riderBookingFeePaise: Number,
+        riderTaxPaise: Number,
+        riderDuesPaise: Number,
+        commissionPaise: Number,
+        netPaise: Number,
+      }, { _id: false }),
+      immutable: true,
+      default: undefined,
+    },
+    vendorFareRiderDuesReconciledAt: Date,
     settlementStatus: {
       type: String,
       enum: ["pending", "success", "failed"],
