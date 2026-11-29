@@ -3,22 +3,6 @@ import fs from "fs";
 import path from "path";
 import { createRequire } from "node:module";
 
-try {
-  const publicJatriPng = path.join(process.cwd(), "public", "logojatri.png");
-  const publicJatriWebp = path.join(process.cwd(), "public", "logojatri.webp");
-  const destIconPng = path.join(process.cwd(), "src", "app", "icon.png");
-  const destIconWebp = path.join(process.cwd(), "src", "app", "icon.webp");
-
-  if (fs.existsSync(publicJatriPng)) {
-    fs.copyFileSync(publicJatriPng, destIconPng);
-  }
-  if (fs.existsSync(publicJatriWebp)) {
-    fs.copyFileSync(publicJatriWebp, destIconWebp);
-  }
-} catch (err) {
-  console.error("Error setting up Jaatri favicon:", err);
-}
-
 // Keep the MapLibre worker and its relative import together. Next hashes individual
 // bundled module filenames, but this worker has an unbundled relative dependency.
 const resolveDependency = createRequire(path.join(process.cwd(), "package.json"));

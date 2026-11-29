@@ -67,13 +67,8 @@ export const metadata: Metadata = {
     canonical: "./",
   },
   icons: {
-    icon: [
-      { url: "/logojatri.png", type: "image/png" },
-      { url: "/logojatri.webp", type: "image/webp" },
-      { url: "/favicon.ico" },
-    ],
-    shortcut: "/logojatri.png",
-    apple: "/logojatri.png",
+    icon: { url: "/favicon.png", type: "image/png", sizes: "96x96" },
+    apple: "/icon-192.png",
   },
   openGraph: {
     type: "website",
