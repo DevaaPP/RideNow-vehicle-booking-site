@@ -2,7 +2,7 @@
 
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
-import useGetMe from './hooks/useGetMe'
+import useGetMe from '@/shared/hooks/useGetMe'
 import { useEffect, useRef } from 'react'
 import { getSocket, fetchSocketToken } from './lib/socket'
 
