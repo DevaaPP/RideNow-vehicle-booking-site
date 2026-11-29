@@ -36,6 +36,7 @@ type Props = {
   hideMapControls?: boolean;
   compactRouteSummary?: boolean;
   showRouteSummary?: boolean;
+  showPinControls?: boolean;
   selectionMode?: "none" | "pickup" | "drop";
   onSelectionModeChange?: (mode: "none" | "pickup" | "drop") => void;
   onConfirmPinSelection?: (
@@ -61,6 +62,7 @@ export default function RouteMap({
   hideMapControls = false,
   compactRouteSummary = false,
   showRouteSummary = true,
+  showPinControls = true,
   selectionMode,
   onSelectionModeChange,
   onConfirmPinSelection,
@@ -1085,7 +1087,7 @@ export default function RouteMap({
           )}
 
           {/* Pinpoint Selector Pill (Hidden on mobile when route is already active to prevent map overlaps) */}
-          <div className={`pointer-events-auto items-center gap-1 rounded-[8px] border border-[var(--border-interactive)] bg-[var(--surface-raised)] p-1 ${
+          {showPinControls && <div className={`pointer-events-auto items-center gap-1 rounded-[8px] border border-[var(--border-interactive)] bg-[var(--surface-raised)] p-1 ${
             p1 && p2 ? "hidden md:flex" : "flex"
           }`}>
             <button
@@ -1123,7 +1125,7 @@ export default function RouteMap({
                 <RotateCcw size={13} />
               </button>
             )}
-          </div>
+          </div>}
         </div>
       )}
 

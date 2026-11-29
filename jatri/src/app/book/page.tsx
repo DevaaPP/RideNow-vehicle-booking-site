@@ -6,7 +6,7 @@ import { AddressSearchCredit } from "@/shared/components/AddressSearchCredit";
 
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import {
-  ArrowLeft, ArrowRight, MapPin, Navigation,
+  ArrowRight, MapPin, Navigation,
   Bike, Car, Truck, LocateFixed, Phone,
   CheckCircle2, ChevronRight, GraduationCap,
   Plus, X, Users, Clock, Calendar,
@@ -1419,7 +1419,7 @@ export default function BookPage() {
       {/* Pickup Row */}
       <div className="relative">
         <div className="flex items-center gap-2.5 bg-[var(--surface-raised)] border border-[var(--border-default)] rounded-[8px] px-3.5 py-2 min-h-[46px] focus-within:border-[var(--border-interactive)] dark:focus-within:border-[var(--border-interactive)] focus-within:ring-2 focus-within:ring-[var(--focus-ring)]/10 transition-all shadow-xs">
-          <div className="w-2.5 h-2.5 rounded-full bg-[var(--brand-primary)] flex-shrink-0" />
+          <div aria-hidden="true" className="size-2.5 shrink-0 rounded-full bg-[var(--accent-ink)]" />
           
           {/* Reorder controls for Pickup (only when intermediate stops exist) */}
           {stops.length > 0 && (
@@ -1483,9 +1483,9 @@ export default function BookPage() {
             disabled={locating}
             type="button" aria-label="Use current location"
             title="Use current location"
-            className="size-9 rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-raised)] hover:bg-[var(--surface-subtle)] transition flex items-center justify-center flex-shrink-0 text-[var(--text-primary)]"
+            className="size-11 shrink-0 rounded-[8px] text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] grid place-items-center focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
           >
-            <LocateFixed size={13} className={`text-[var(--text-primary)] ${locating ? "animate-spin" : ""}`} />
+            <LocateFixed size={16} aria-hidden="true" className={locating ? "animate-spin" : undefined} />
           </motion.button>
           <motion.button
             whileTap={{ scale: 0.95 }}
@@ -1495,9 +1495,9 @@ export default function BookPage() {
             }}
             type="button" aria-label="Choose pickup on map"
             title="Choose pickup on map"
-            className="size-9 rounded-[6px] border border-[var(--border-interactive)] bg-[var(--brand-primary)] text-[var(--on-primary)] hover:bg-[var(--brand-strong)] transition flex items-center justify-center flex-shrink-0"
+            className="size-11 shrink-0 rounded-[8px] text-[var(--accent-ink)] hover:bg-[var(--surface-subtle)] grid place-items-center focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
           >
-            <MapPin size={13} aria-hidden="true" />
+            <MapPin size={16} aria-hidden="true" />
           </motion.button>
         </div>
 
@@ -1644,39 +1644,10 @@ export default function BookPage() {
         />
       )}
 
-      {/* Unified Route Actions Row: Add Stop + Swap */}
-      <div className="flex items-center justify-between px-0.5 py-1 relative z-20">
-        {stops.length < 2 ? (
-          <button
-            type="button"
-            onClick={handleAddStop}
-            className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 rounded-[6px] border border-dashed border-[var(--border-default)] hover:border-[var(--border-interactive)] bg-[var(--surface-raised)] hover:bg-[var(--surface-subtle)] text-[var(--text-primary)] text-[11px] font-bold tracking-tight transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-          >
-            <Plus size={12} className="text-[var(--text-primary)]" />
-            <span>Add stop (max 2)</span>
-          </button>
-        ) : (
-          <span className="text-[10px] font-semibold text-[var(--text-secondary)]">Max 2 stops</span>
-        )}
-
-        <div className="h-[1px] bg-[var(--border-default)] flex-1 mx-3" />
-
-        <button
-          type="button"
-          onClick={handleSwapLocations}
-          title="Swap pickup and destination"
-          aria-label="Swap pickup and destination"
-          className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-raised)] hover:bg-[var(--surface-subtle)] text-[var(--text-primary)] text-[11px] font-bold uppercase tracking-wider transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-        >
-          <ArrowDownUp size={11} className="text-[var(--text-primary)]" />
-          <span>Swap</span>
-        </button>
-      </div>
-
       {/* Destination Row */}
       <div className="relative">
         <div className="flex items-center gap-2.5 bg-[var(--surface-raised)] border border-[var(--border-default)] rounded-[8px] px-3.5 py-2 min-h-[46px] focus-within:border-[var(--accent-vermilion)] dark:focus-within:border-[var(--accent-vermilion)] focus-within:ring-2 focus-within:ring-[#E34222]/10 transition-all shadow-xs">
-          <div className="w-2.5 h-2.5 rounded-full bg-[var(--accent-vermilion)] flex-shrink-0" />
+          <div aria-hidden="true" className="size-2.5 shrink-0 rounded-sm bg-[var(--accent-vermilion)]" />
 
           {/* Reorder controls for Drop (only when intermediate stops exist) */}
           {stops.length > 0 && (
@@ -1742,9 +1713,9 @@ export default function BookPage() {
             }}
             type="button" aria-label="Choose destination on map"
             title="Choose destination on map"
-            className="size-9 rounded-[6px] border border-[var(--accent-vermilion)] bg-[var(--surface-raised)] hover:bg-[var(--surface-subtle)] transition flex items-center justify-center flex-shrink-0"
+            className="size-11 shrink-0 rounded-[8px] hover:bg-[var(--surface-subtle)] grid place-items-center focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
           >
-            <MapPin size={13} className="text-[var(--accent-vermilion)] dark:text-[var(--accent-vermilion)]" />
+            <MapPin size={16} aria-hidden="true" className="text-[var(--accent-vermilion)]" />
           </motion.button>
         </div>
 
@@ -1899,6 +1870,32 @@ export default function BookPage() {
         </AnimatePresence>
       </div>
 
+      {/* Optional route actions after the pickup and destination. */}
+      <div className="flex flex-wrap items-center gap-x-3 px-0.5">
+        {stops.length < 2 ? (
+          <button
+            type="button"
+            onClick={handleAddStop}
+            className="min-h-11 inline-flex items-center gap-1.5 px-2 py-2 rounded-[6px] hover:bg-[var(--surface-subtle)] text-[var(--text-secondary)] text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+          >
+            <Plus size={12} className="text-[var(--text-primary)]" />
+            <span>Add stop</span>
+          </button>
+        ) : (
+          <span className="text-[10px] font-semibold text-[var(--text-secondary)]">Max 2 stops</span>
+        )}
+
+        {(pickup.trim() || drop.trim()) && <button
+          type="button"
+          onClick={handleSwapLocations}
+          title="Swap pickup and destination"
+          aria-label="Swap pickup and destination"
+          className="min-h-11 inline-flex items-center gap-1.5 px-2 py-2 rounded-[6px] hover:bg-[var(--surface-subtle)] text-[var(--text-secondary)] text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+        >
+          <ArrowDownUp size={11} className="text-[var(--text-primary)]" />
+          <span>Swap</span>
+        </button>}
+      </div>
     </div>
   );
 
@@ -2267,10 +2264,10 @@ export default function BookPage() {
   };
 
   return (
-    <main tabIndex={-1} className="relative w-full h-dvh overflow-hidden bg-[var(--background)] text-[var(--text-primary)] font-sans flex flex-col md:flex-row">
+    <main data-booking-workspace tabIndex={-1} className="relative flex w-full flex-1 flex-col overflow-hidden bg-[var(--background)] font-sans text-[var(--text-primary)] md:flex-row">
       
       {/* ══ 1. DESKTOP / TABLET UNIFIED EDITORIAL PANEL (BOOKING SIDE) ══ */}
-      <div inert={mapSelectionMode !== "none"} className={`hidden md:flex w-full md:w-[min(46%,30rem)] h-full flex-col bg-[var(--surface-raised)] border-r border-[var(--border-default)] z-10 rounded-none overflow-hidden transition-all duration-300 flex-shrink-0 ${
+      <div inert={mapSelectionMode !== "none"} className={`hidden md:flex w-full md:w-[min(46%,30rem)] min-h-0 flex-col bg-[var(--surface-raised)] border-r border-[var(--border-default)] z-10 rounded-none overflow-hidden transition-all duration-300 flex-shrink-0 ${
         mapSelectionMode !== "none" ? "opacity-0 pointer-events-none -translate-x-12" : "opacity-100 translate-x-0"
       }`}>
         
@@ -2278,15 +2275,6 @@ export default function BookPage() {
         <div className="flex-shrink-0 px-4 py-4 xl:px-6 border-b border-[var(--border-default)] bg-[var(--surface-raised)] space-y-3 relative z-30">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => router.back()}
-                className="w-11 h-11 rounded-[8px] border border-[var(--border-default)] bg-[var(--surface-raised)] hover:bg-[var(--surface-subtle)] flex items-center justify-center text-[var(--text-primary)] transition cursor-pointer shrink-0"
-                aria-label="Go back"
-                title="Go back"
-              >
-                <ArrowLeft size={16} />
-              </button>
               <Link href="/" prefetch={true} className="flex min-h-11 items-center gap-1.5 hover:opacity-90 transition cursor-pointer">
                 <Image
                   src="/logojatri.png"
@@ -2357,9 +2345,10 @@ export default function BookPage() {
       <div className={`hidden md:block ${
         mapSelectionMode !== "none"
           ? "fixed inset-0 z-40 bg-[var(--background)]"
-          : "w-full md:w-1/2 flex-1 h-full relative z-0 bg-[var(--background)]"
+          : "w-full md:w-1/2 flex-1 min-h-0 relative z-0 bg-[var(--background)]"
       }`}>
         <RouteMap
+          showPinControls={false}
           pickup={pickup}
           drop={drop}
           pickupCoords={memoizedPickupCoords}
@@ -2381,11 +2370,12 @@ export default function BookPage() {
       </div>
 
       {/* ══ 3. MOBILE INTERFACE (< md) ══ */}
-      <div className="md:hidden flex flex-col w-full h-[100dvh] max-h-[100dvh] overflow-hidden bg-[var(--background)]">
+      <div className="md:hidden flex min-h-0 flex-1 flex-col w-full overflow-hidden bg-[var(--background)]">
         {/* Fullscreen Map when user is picking location pin on mobile */}
         {mapSelectionMode !== "none" ? (
           <div className="fixed inset-0 z-40 bg-[var(--background)]">
             <RouteMap
+              showPinControls={false}
               pickup={pickup}
               drop={drop}
               pickupCoords={memoizedPickupCoords}
@@ -2407,19 +2397,10 @@ export default function BookPage() {
           </div>
         ) : !hasRoute ? (
           /* Mobile Search & Map when route is NOT set */
-          <div className="relative w-full h-full flex flex-col">
+          <div className="relative flex min-h-0 w-full flex-1 flex-col">
             <div className="p-3.5 bg-[var(--surface-raised)] border-b border-[var(--border-default)] z-10 space-y-2.5">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => router.back()}
-                    className="w-11 h-11 rounded-[8px] border border-[var(--border-default)] bg-[var(--surface-raised)] flex items-center justify-center text-[var(--text-primary)] shrink-0"
-                    aria-label="Go back"
-                    title="Go back"
-                  >
-                    <ArrowLeft size={15} />
-                  </button>
                   <Link href="/" prefetch={true} className="flex min-h-11 items-center gap-1.5 hover:opacity-90 transition">
                     <Image
                       src="/logojatri.png"
@@ -2440,8 +2421,9 @@ export default function BookPage() {
               <ActiveRideBanner variant="inline" onActiveRideFound={setActiveExistingRide} />
               {renderLocationInputs()}
             </div>
-            <div className="flex-1 relative z-0 bg-[var(--background)]">
+            <div className="relative z-0 min-h-36 flex-1 bg-[var(--background)]">
               <RouteMap
+                showPinControls={false}
                 pickup={pickup}
                 drop={drop}
                 pickupCoords={memoizedPickupCoords}
@@ -2464,7 +2446,7 @@ export default function BookPage() {
           </div>
         ) : (
           /* Mobile Fullscreen Map with Non-Colliding Bottom Sheet Overlay */
-          <div className="relative w-full h-[100dvh] overflow-hidden">
+          <div className="relative min-h-0 w-full flex-1 overflow-hidden">
             <h1 className="sr-only">Plan your trip</h1>
             {/* Floating Top-Right Sign In CTA for Mobile when unauthenticated */}
             {!isAuthenticated && sessionStatus !== "loading" && (
@@ -2481,6 +2463,7 @@ export default function BookPage() {
             {/* Stable Fullscreen Map: NEVER changes container height during gestures */}
             <div className="absolute inset-0 z-0 bg-[var(--background)]">
               <RouteMap
+                showPinControls={false}
                 pickup={pickup}
                 drop={drop}
                 pickupCoords={memoizedPickupCoords}
@@ -2504,13 +2487,13 @@ export default function BookPage() {
             </div>
 
             {/* Header and confirmation are outside the scroll region, so they never cover focused options. */}
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex flex-col justify-end">
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex max-h-full flex-col justify-end">
               <motion.div
                 animate={{
                   height: mobileSheetState === "up" ? "88dvh" : mobileSheetState === "down" ? 64 : "65dvh",
                 }}
                 transition={prefersReducedMotion ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 36 }}
-                className="pointer-events-auto flex flex-col overflow-hidden rounded-t-[26px] bg-[var(--surface-raised)] shadow-[0_-8px_30px_rgba(0,0,0,0.14)]"
+                className="pointer-events-auto flex max-h-full flex-col overflow-hidden rounded-t-[26px] bg-[var(--surface-raised)] shadow-[0_-8px_30px_rgba(0,0,0,0.14)]"
               >
                 <div
                   className="flex shrink-0 touch-none items-center justify-between gap-1 px-3 pt-1.5"

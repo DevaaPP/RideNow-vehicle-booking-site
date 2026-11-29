@@ -473,3 +473,30 @@ html { scroll-padding-block-start: 6.25rem; scroll-padding-block-end: calc(4.5re
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { scroll-margin-block: .5rem; }
 
 .jaatri-shell-header nav a { min-block-size: 2.25rem; min-inline-size: 1.5rem; display: inline-flex; align-items: center; }
+
+/* The booking workspace has no fixed site header. Keep consent in flow, but
+   reserve only its real height instead of adding the global header offset. */
+body:has([data-booking-workspace]) {
+  height: 100dvh;
+  min-height: 0;
+}
+body:has([data-booking-workspace]) [data-cookie-preferences] {
+  flex: none;
+  margin-block: 0.5rem;
+  padding: 0.75rem;
+}
+body:has([data-booking-workspace]) #main-content {
+  flex: 1 1 0;
+  min-height: 0;
+}
+[data-booking-workspace] {
+  min-height: 29rem;
+}
+body:has([data-cookie-preferences]) [data-booking-workspace] {
+  min-height: 27rem;
+}
+@media (max-width: 47.999rem) {
+  body:has([data-booking-workspace]) [data-cookie-preferences] p {
+    line-height: 1.35;
+  }
+}

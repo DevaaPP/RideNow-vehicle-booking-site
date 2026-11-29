@@ -35,7 +35,7 @@ export default function CookieConsent() {
 
   if (!visible) return null;
   return (
-    <section aria-labelledby={title} className="relative z-20 mx-auto mb-3 mt-[6.5rem] w-[calc(100%-1.5rem)] max-w-[70rem] rounded-xl border border-[var(--border-interactive)] bg-[var(--surface-raised)] p-4 text-[var(--text-primary)]">
+    <section data-cookie-preferences aria-labelledby={title} className="relative z-20 mx-auto mb-3 mt-[6.5rem] w-[calc(100%-1.5rem)] max-w-[70rem] rounded-xl border border-[var(--border-interactive)] bg-[var(--surface-raised)] p-4 text-[var(--text-primary)]">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="max-w-prose">
           <h2 id={title} className="font-bold">Cookie preferences</h2>
