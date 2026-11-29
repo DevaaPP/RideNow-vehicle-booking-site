@@ -1,4 +1,5 @@
 import { auth } from "@/auth";
+import { PUBLIC_HOME_STRUCTURED_DATA } from "@/lib/publicSite";
 import Nav from "@/shared/components/Nav";
 import Footer from "@/shared/components/Footer";
 import PublicHome from "@/shared/components/PublicHome";
@@ -21,6 +22,8 @@ export default async function Home() {
 
   return (
     <div className="w-full min-h-screen bg-[var(--background)]">
+      <script type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(PUBLIC_HOME_STRUCTURED_DATA).replace(/</g, "\\u003c") }} />
       <Nav />
       <GeoUpdater userId={session?.user?.id} />
       <PublicHome />

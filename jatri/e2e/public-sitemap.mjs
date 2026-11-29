@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 const base = new URL(process.env.SITEMAP_TEST_ORIGIN ?? "http://127.0.0.1:3967");
 const canonicalOrigin = "https://www.jaatri.in";
 const paths = [
-  "/", "/book", "/fleet", "/safety", "/faq", "/contact", "/terms", "/privacy",
+  "/", "/book", "/fleet", "/explore", "/safety", "/faq", "/contact", "/terms", "/privacy",
   "/cookies", "/payment-terms", "/partner-terms", "/cancellation-refund", "/grievance",
 ];
 async function get(pathname) {
@@ -32,4 +32,32 @@ for (let i = 0; i < paths.length; i += 4) {
     assert.doesNotMatch(html, /<meta\s+name="robots"[^>]*content="[^"]*\bnoindex\b/i);
   }));
 }
-console.log("Verified 13 public sitemap URLs, self-canonicals, robots sitemap link and private-route exclusions.");
+console.log("Verified 14 public sitemap URLs, self-canonicals, robots sitemap link and private-route exclusions.");
+
+function description(html) {
+  return html.match(/<meta\s+name="description"\s+content="([^"]+)"/i)?.[1];
+}
+const targets = ["/", "/book", "/fleet", "/explore", "/safety", "/faq", "/contact"];
+const snippets = new Set();
+for (const path of targets) {
+  const html = await (await get(path)).text();
+  const snippet = description(html);
+  assert.ok(snippet && snippet.length >= 50, path + " missing a descriptive snippet");
+  assert.ok(!snippets.has(snippet), path + " reuses another page description");
+  snippets.add(snippet);
+  if (path === "/") {
+    assert.match(html, /<title>Jaatri[^<]+Assam<\/title>/i);
+    const json = Array.from(html.matchAll(/<script type="application\/ld\+json">([^<]+)<\/script>/g), (m) => JSON.parse(m[1]));
+    const websites = json.flatMap((m) => m["@graph"] ?? [m]).filter((m) => m["@type"] === "WebSite");
+    assert.equal(websites.length, 1);
+    assert.equal(websites[0].name, "Jaatri");
+    assert.equal(websites[0].url, canonicalOrigin + "/");
+  } else {
+    assert.doesNotMatch(html, /"@type":"WebSite"/);
+  }
+}
+for (const path of ["/track/seo-fixture-no-live-ride", "/group/join"]) {
+  const html = await (await get(path)).text();
+  assert.match(html, /<meta\s+name="robots"[^>]*content="[^"]*\bnoindex\b/i);
+}
+console.log("Verified local search titles and unique descriptions, one homepage WebSite entity, and noindex on shared trip/join pages.");

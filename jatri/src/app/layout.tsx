@@ -1,5 +1,5 @@
 import { auth } from "@/auth";
-import { PUBLIC_SITE_ORIGIN } from "@/lib/publicSite";
+import { PUBLIC_SITE_ORIGIN, PUBLIC_SITE_TITLE, PUBLIC_SITE_DESCRIPTION } from "@/lib/publicSite";
 import type { Metadata, Viewport } from "next";
 import { Inter, DM_Serif_Display, Outfit } from "next/font/google";
 import "./globals.css";
@@ -45,11 +45,10 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL(PUBLIC_SITE_ORIGIN),
   title: {
-    default: "Jaatri (যাত্ৰী) - Smart Vehicle Booking Platform",
+    default: PUBLIC_SITE_TITLE,
     template: "%s | Jaatri",
   },
-  description:
-    "Jaatri (যাত্ৰী) is a modern vehicle booking platform for reliable, transparent, and verified rides across India. Fast dispatch, upfront pricing, and safety-first mobility.",
+  description: PUBLIC_SITE_DESCRIPTION,
   keywords: [
     "Jaatri",
     "যাত্ৰী",
@@ -81,9 +80,8 @@ export const metadata: Metadata = {
     locale: "en_IN",
     url: PUBLIC_SITE_ORIGIN,
     siteName: "Jaatri",
-    title: "Jaatri (যাত্ৰী) - Smart Vehicle Booking Platform",
-    description:
-      "Reliable, upfront pricing with instant dispatch for bikes, autos, cabs, and logistics.",
+    title: PUBLIC_SITE_TITLE,
+    description: PUBLIC_SITE_DESCRIPTION,
     images: [
       {
         url: "/logojatri.png",
@@ -95,9 +93,8 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Jaatri (যাত্ৰী) - Smart Vehicle Booking Platform",
-    description:
-      "Reliable, upfront pricing with instant dispatch for bikes, autos, cabs, and logistics.",
+    title: PUBLIC_SITE_TITLE,
+    description: PUBLIC_SITE_DESCRIPTION,
     images: ["/logojatri.png"],
   },
   robots: {
@@ -122,17 +119,6 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const session = await auth();
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "TransportationService",
-    name: "Jaatri (যাত্ৰী)",
-    alternateName: "RideNow",
-    url: PUBLIC_SITE_ORIGIN,
-    logo: `${PUBLIC_SITE_ORIGIN}/logojatri.png`,
-    description: "Smart vehicle booking and transparent on-demand transportation platform.",
-    areaServed: "IN",
-    serviceType: ["Cab Booking", "Auto Rickshaw", "Bike Taxi", "Logistics Delivery"],
-  };
 
   return (
     <html
@@ -178,10 +164,6 @@ export default async function RootLayout({
               })();
             `,
           }}
-        />
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
       </head>
       <body className="antialiased bg-[var(--background)] text-[var(--text-primary)] w-full min-h-screen font-sans flex flex-col">

@@ -2,7 +2,7 @@ import type { MetadataRoute } from "next";
 import { PUBLIC_SITE_ORIGIN } from "@/lib/publicSite";
 
 const publicPaths = [
-  "/", "/book", "/fleet", "/safety", "/faq", "/contact",
+  "/", "/book", "/fleet", "/explore", "/safety", "/faq", "/contact",
   "/terms", "/privacy", "/cookies", "/payment-terms",
   "/partner-terms", "/cancellation-refund", "/grievance",
 ];

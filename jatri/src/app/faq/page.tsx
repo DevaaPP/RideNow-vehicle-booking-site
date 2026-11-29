@@ -66,4 +66,7 @@ export default function FAQPage() {
   );
 }
 
-export const metadata = { title: "Frequently asked questions" };
+export const metadata = {
+  title: "Ride booking, fares and payment FAQ",
+  description: "Find answers to common Jaatri questions about booking a ride, estimated fares, payments, cancellations and support.",
+};

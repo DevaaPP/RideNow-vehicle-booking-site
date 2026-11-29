@@ -112,4 +112,7 @@ export default function SafetyPolicyPage() {
   );
 }
 
-export const metadata = { title: "Safety and emergency guidance" };
+export const metadata = {
+  title: "Ride safety and emergency guidance",
+  description: "Learn how to prepare for a Jaatri ride, share trip information and find emergency guidance if you need help.",
+};
