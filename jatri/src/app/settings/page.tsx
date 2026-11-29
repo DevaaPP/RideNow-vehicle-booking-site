@@ -40,6 +40,7 @@ import AccessibleDialog from "@/shared/components/AccessibleDialog";
 import { useTranslation, Language, SUPPORTED_LANGUAGES } from "@/context/LanguageContext";
 import { usePushNotifications } from "@/shared/hooks/usePushNotifications";
 import { performFastSignOut } from "@/lib/authLogout";
+import { useSignOut } from "@/shared/hooks/useSignOut";
 
 interface SavedPlace {
   id: string;
@@ -57,7 +58,7 @@ export default function SettingsPage() {
 
   const [mounted, setMounted] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
-  const [isSigningOut, setIsSigningOut] = useState(false);
+  const { isSigningOut, signOutError, handleSignOut } = useSignOut();
   const [savedNotice, setSavedNotice] = useState("");
   const [placeError, setPlaceError] = useState("");
 
@@ -235,10 +236,6 @@ export default function SettingsPage() {
     } catch {}
   };
 
-  const handleSignOut = async () => {
-    setIsSigningOut(true);
-    await performFastSignOut("/");
-  };
 
   const handleDeleteAccount = async () => {
     try {
@@ -249,7 +246,7 @@ export default function SettingsPage() {
       if (data.success) {
         setDeleteSuccess(true);
         setTimeout(async () => {
-          await performFastSignOut("/");
+          if (!(await performFastSignOut("/"))) window.location.replace("/");
         }, 2000);
       } else {
         setDeleteError(data.error || "Failed to process account deletion request");
@@ -465,6 +462,7 @@ export default function SettingsPage() {
                 </>
               )}
             </button>
+            {signOutError && <p role="alert" className="mt-2 text-sm text-[var(--text-secondary)]">{signOutError}</p>}
 
             <button
               type="button"

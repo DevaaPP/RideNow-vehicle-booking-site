@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { adminTools } from "./AdminShortcuts";
 import { ArrowLeft, LogOut } from "lucide-react";
 import type { ReactNode } from "react";
-import { performFastSignOut } from "@/lib/authLogout";
+import { useSignOut } from "@/shared/hooks/useSignOut";
 import styles from "./admin-ui.module.css";
 
 const reviewOutcomeKey = "jaatri-admin-review-outcome";
@@ -31,6 +31,7 @@ export function consumeAdminReviewOutcome() {
 
 export default function AdminChrome({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const { isSigningOut, signOutError, handleSignOut } = useSignOut();
   const nav = [{ key: "dashboard", title: "Overview" }, ...adminTools];
   return (
     <div className={styles.shell}>
@@ -42,10 +43,11 @@ export default function AdminChrome({ children }: { children: ReactNode }) {
               Jaatri <small>Operations</small>
             </span>
           </Link>
-          <button type="button" className={styles.button} onClick={() => performFastSignOut("/")}>
-            <LogOut size={15} aria-hidden="true" /> Sign out
+          <button type="button" className={styles.button} onClick={handleSignOut} disabled={isSigningOut}>
+            <LogOut size={15} aria-hidden="true" /> {isSigningOut ? "Signing out…" : "Sign out"}
           </button>
         </div>
+        {signOutError && <p role="alert">{signOutError}</p>}
         <nav className={styles.adminNav} aria-label="Admin sections">
           {nav.map(({ key, title }) => {
             const href = `/admin/${key}`;

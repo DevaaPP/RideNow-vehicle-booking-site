@@ -41,7 +41,7 @@ import { validateStudentEmail } from "@/lib/studentVerification";
 import { normalizeIndianMobile } from "@/lib/phoneVerificationPrompt";
 import { useSession } from "next-auth/react";
 import AuthModal from "@/features/auth/components/AuthModal";
-import { performFastSignOut } from "@/lib/authLogout";
+import { useSignOut } from "@/shared/hooks/useSignOut";
 import ReferralShareCard from "@/features/referral/components/ReferralShareCard";
 
 export default function ProfilePage() {
@@ -100,11 +100,7 @@ export default function ProfilePage() {
   const [updatingBilling, setUpdatingBilling] = useState(false);
 
   /* ── SIGN OUT STATE ── */
-  const [isSigningOut, setIsSigningOut] = useState(false);
-  const handleSignOut = async () => {
-    setIsSigningOut(true);
-    await performFastSignOut("/");
-  };
+  const { isSigningOut, signOutError, handleSignOut } = useSignOut();
 
   /* ── DPDP ACCOUNT ERASURE STATE ── */
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -1087,6 +1083,7 @@ export default function ProfilePage() {
                 </>
               )}
             </button>
+            {signOutError && <p role="alert" className="mt-2 text-sm text-[var(--text-secondary)]">{signOutError}</p>}
           </div>
         </motion.div>
         </>

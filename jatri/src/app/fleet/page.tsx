@@ -78,4 +78,7 @@ function FleetGroup({ title, caption, variants }: { title: string; caption: stri
   );
 }
 
-export const metadata = { title: "Our fleet" };
+export const metadata = {
+  title: "Ride options: cabs, autos, bikes and cargo",
+  description: "Explore Jaatri’s passenger and cargo vehicle options, including cabs, autos and bikes, to choose the right one for your trip.",
+};

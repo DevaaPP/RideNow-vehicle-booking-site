@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { auth } from "./auth";
 
 /* ================= CONFIG ================= */
@@ -44,7 +44,7 @@ const VENDOR_ONBOARDING_START = "/partner/onboard/vehicle";
 
 /* ================= MIDDLEWARE ================= */
 
-export const proxy = auth(async (req) => {
+export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
   /* ---------- SECURE SCANNER PROBES ---------- */
@@ -106,7 +106,8 @@ function noCacheResponse(res: NextResponse = NextResponse.next()) {
   }
 
   /* ---------- AUTH CHECK ---------- */
-  const session = req.auth;
+  // Read for authorization without attaching refreshed cookies to unrelated responses.
+  const session = await auth();
 
   if (!session) {
     if (pathname.startsWith("/api")) {
@@ -182,7 +183,7 @@ function noCacheResponse(res: NextResponse = NextResponse.next()) {
   }
 
   return noCacheResponse();
-});
+}
 
 export default proxy;
 
