@@ -3,43 +3,37 @@ import { resetSocketAuth } from "@/lib/socket";
 import { store } from "@/redux/store";
 import { setUserData } from "@/redux/userSlice";
 
-/**
- * Performs an immediate, optimistic, and reliable sign-out:
- * 1. Clears Redux user data instantly.
- * 2. Clears socket connection and authentication tokens.
- * 3. Clears local drafts and transient session items.
- * 4. Calls NextAuth signOut with timeout protection (max 800ms) to clear session cookies.
- * 5. Performs a clean window redirect to purge stale in-memory React session caches.
- */
-export async function performFastSignOut(redirectTo: string = "/") {
-  // 1. Optimistic client state cleanup
-  try {
-    store.dispatch(setUserData(null));
-  } catch {}
+let pending: Promise<boolean> | undefined;
 
-  try {
-    resetSocketAuth();
-  } catch {}
+/** Keep the current page until Auth.js has cleared the browser session. */
+export function performFastSignOut(redirectTo = "/"): Promise<boolean> {
+  if (pending) return pending;
+  pending = signOutAndRedirect(redirectTo).finally(() => { pending = undefined; });
+  return pending;
+}
 
+async function signOutAndRedirect(redirectTo: string) {
   try {
-    if (typeof window !== "undefined") {
-      localStorage.removeItem("ridenow_booking_draft");
-      sessionStorage.removeItem("ridenow_booking_draft");
-    }
-  } catch {}
-
-  // 2. Clear NextAuth session cookie (max 800ms race so slow networks never freeze the UI)
-  try {
-    await Promise.race([
-      signOut({ redirect: false }),
-      new Promise((resolve) => setTimeout(resolve, 800)),
-    ]);
-  } catch (err) {
-    console.warn("[SignOut] NextAuth signout warning:", err);
+    await signOut({ redirect: false, redirectTo });
+    // The Auth.js client can resolve without reporting a failed sign-out HTTP
+    // status. Confirm the browser actually has no authenticated session.
+    const response = await fetch("/api/auth/session", {
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) return false;
+    const session: unknown = await response.json();
+    if (session !== null && (
+      typeof session !== "object" || Array.isArray(session) || Object.keys(session).length !== 0
+    )) return false;
+  } catch {
+    return false;
   }
 
-  // 3. Clean document redirect flushes all stale React and NextAuth session memory
-  if (typeof window !== "undefined") {
-    window.location.href = redirectTo;
-  }
+  try { store.dispatch(setUserData(null)); } catch {}
+  try { resetSocketAuth(); } catch {}
+  try { localStorage.removeItem("ridenow_booking_draft"); } catch {}
+  try { sessionStorage.removeItem("ridenow_booking_draft"); } catch {}
+  window.location.replace(redirectTo);
+  return true;
 }

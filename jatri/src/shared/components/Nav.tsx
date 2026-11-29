@@ -26,7 +26,7 @@ import { useDispatch, useSelector } from "react-redux";
 import { AppDispatch, RootState } from "@/redux/store";
 import { useSession } from "next-auth/react";
 import { setUserData } from "@/redux/userSlice";
-import { performFastSignOut } from "@/lib/authLogout";
+import { useSignOut } from "@/shared/hooks/useSignOut";
 import axios from "axios";
 import LanguageSelector from "./LanguageSelector";
 import NotificationToggle from "./NotificationToggle";
@@ -182,15 +182,7 @@ export default function Nav({ user: propUser }: { user?: any } = {}) {
     return () => document.removeEventListener("mousedown", handler);
   }, []);
 
-  const [isLoggingOut, setIsLoggingOut] = useState(false);
-
-  const handleLogout = async () => {
-    setIsLoggingOut(true);
-    setProfileOpen(false);
-    setMenuOpen(false);
-    setMobileProfileOpen(false);
-    await performFastSignOut("/");
-  };
+  const { isSigningOut: isLoggingOut, signOutError, handleSignOut: handleLogout } = useSignOut();
 
   /* Desktop navigation items with 300% visual prominence */
   const renderNavItems = () => {
@@ -390,7 +382,7 @@ export default function Nav({ user: propUser }: { user?: any } = {}) {
                         <UberProfileDropdown
                           userData={currentUser}
                           handleLogout={handleLogout}
-                          isLoggingOut={isLoggingOut}
+                          isLoggingOut={isLoggingOut} signOutError={signOutError}
                           router={router}
                           onClose={() => setProfileOpen(false)}
                         />
@@ -593,7 +585,7 @@ export default function Nav({ user: propUser }: { user?: any } = {}) {
               <X size={20} aria-hidden="true" />
             </button>
           </div>
-          <UberProfileDropdown userData={currentUser} handleLogout={handleLogout} isLoggingOut={isLoggingOut}
+          <UberProfileDropdown userData={currentUser} handleLogout={handleLogout} isLoggingOut={isLoggingOut} signOutError={signOutError}
             router={router} onClose={() => setMobileProfileOpen(false)} mobile />
         </AccessibleDialog>
       )}
@@ -629,6 +621,7 @@ function UberProfileDropdown({
   userData,
   handleLogout,
   isLoggingOut,
+  signOutError,
   router,
   onClose,
   mobile,
@@ -636,6 +629,7 @@ function UberProfileDropdown({
   userData: any;
   handleLogout: () => void;
   isLoggingOut?: boolean;
+  signOutError: string;
   router: any;
   onClose: () => void;
   mobile?: boolean;
@@ -797,6 +791,7 @@ function UberProfileDropdown({
           <span>Sign out</span>
         )}
       </button>
+      {signOutError && <p role="alert" className="px-2 pb-2 text-sm text-[var(--text-secondary)]">{signOutError}</p>}
     </div>
   );
 }
