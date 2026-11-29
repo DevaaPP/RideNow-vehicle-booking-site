@@ -19,6 +19,8 @@ import {
   Car,
 } from "lucide-react";
 import Link from "next/link";
+import { isInfoOnlyWalletRow, isRideCommission, isRideRemittance, isWalletEarning, isWalletWithdrawal,
+  walletRowAmount, walletRowHint } from "@/lib/vendorWalletPresentation";
 import { useTranslation } from "@/context/LanguageContext";
 
 export default function DriverWalletCard() {
@@ -52,7 +54,7 @@ export default function DriverWalletCard() {
       });
       const data = await res.json();
       if (data.success) {
-        setAvailableEarnings(data.availableEarnings || 0);
+        setAvailableEarnings(data.withdrawableBalance ?? data.availableEarnings ?? 0);
         setPlatformDues(data.platformDues || data.wallet?.platformDues || 0);
         setMetrics(data.metrics || {
           totalEarnings: 0,
@@ -118,7 +120,9 @@ export default function DriverWalletCard() {
 
   const filteredTransactions = transactions.filter((tx) => {
     if (activeFilter === "all") return true;
-    return tx.type === activeFilter;
+    if (activeFilter === "earning") return isWalletEarning(tx);
+    if (activeFilter === "withdrawal") return isWalletWithdrawal(tx);
+    return isRideCommission(tx) || isRideRemittance(tx);
   });
 
   return (
@@ -328,12 +332,12 @@ export default function DriverWalletCard() {
             </div>
           ) : (
             filteredTransactions.slice(0, 10).map((tx, idx) => {
-              const isCredit = tx.type === "earning";
+              const isCredit = !isInfoOnlyWalletRow(tx) && (isWalletEarning(tx) || tx.type === "credit");
               return (
                 <div key={tx._id || idx} className="p-4 sm:p-5 flex items-center justify-between gap-4 hover:bg-[#e4eeeb] dark:hover:bg-[#0d192b] transition-colors">
                   <div className="flex items-center gap-3">
                     <div className="w-8 h-8 rounded-[8px] border border-[var(--border-default)] bg-[var(--background)] text-[var(--accent-ink)] flex items-center justify-center tabular-nums text-xs font-bold">
-                      {isCredit ? "+" : "-"}
+                      {isInfoOnlyWalletRow(tx) || isRideRemittance(tx) ? "·" : isCredit ? "+" : "−"}
                     </div>
                     <div>
                       <p className="text-xs sm:text-sm font-semibold text-[var(--text-primary)]">
@@ -347,10 +351,10 @@ export default function DriverWalletCard() {
 
                   <div className="text-right">
                     <p className={`text-xs sm:text-sm font-bold tabular-nums tabular-nums ${isCredit ? "text-[var(--accent-ink)]" : "text-[#992f22] dark:text-[#ffab9c]"}`}>
-                      {isCredit ? "+" : "-"}₹{Number(tx.amount || 0).toLocaleString("en-IN")}
+                      {walletRowAmount(tx)}
                     </p>
                     <span className="text-[9px] tabular-nums text-[var(--text-secondary)]">
-                      {tx.type}
+                      {walletRowHint(tx) || tx.transactionType || tx.type}
                     </span>
                   </div>
                 </div>

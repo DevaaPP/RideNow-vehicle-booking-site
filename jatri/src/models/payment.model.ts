@@ -16,6 +16,11 @@ export interface IPayment extends Document {
   rideFare: number;
   platformRevenue: number;
   driverEarnings: number;
+  riderTax?: number;
+  riderDues?: number;
+  vendorCommission?: number;
+  riderBookingFee?: number;
+  vendorFareVersion?: number;
   refundAmount: number;
   currency: string;
 
@@ -84,6 +89,11 @@ const PaymentSchema = new Schema<IPayment>(
       required: true,
       default: 0,
     },
+    riderTax: Number,
+    riderDues: Number,
+    vendorCommission: Number,
+    riderBookingFee: Number,
+    vendorFareVersion: Number,
     refundAmount: {
       type: Number,
       default: 0,

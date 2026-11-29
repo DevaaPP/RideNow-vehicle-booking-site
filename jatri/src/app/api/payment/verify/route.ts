@@ -88,8 +88,8 @@ export async function POST(req: Request) {
       bookingId: booking._id,
       paymentStatus: "paid",
       status: "confirmed",
-      adminCommission: payment?.platformRevenue || booking.adminCommission,
-      partnerAmount: payment?.driverEarnings || booking.partnerAmount,
+      adminCommission: payment?.vendorCommission ?? payment?.platformRevenue ?? booking.adminCommission,
+      partnerAmount: payment?.driverEarnings ?? booking.partnerAmount,
       isDuplicate: result.isDuplicate,
     });
   } catch (error: any) {

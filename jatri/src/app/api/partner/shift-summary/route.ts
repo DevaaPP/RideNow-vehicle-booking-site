@@ -6,6 +6,7 @@ import { auth } from "@/auth";
 import connectDb from "@/lib/db";
 import Booking from "@/models/booking.model";
 import User from "@/models/user.model";
+import { calculateCommissionSplit } from "@/lib/commission";
 
 export async function GET() {
   try {
@@ -33,7 +34,7 @@ export async function GET() {
     }).lean();
 
     const todayEarnings = completedToday.reduce((sum, b) => {
-      const amt = b.partnerAmount || b.fare * 0.9;
+      const amt = b.partnerAmount ?? calculateCommissionSplit(b.fare).partnerAmount;
       return sum + amt;
     }, 0);
 
@@ -61,7 +62,7 @@ export async function GET() {
       pickupAddress: b.pickupAddress,
       dropAddress: b.dropAddress,
       fare: b.fare,
-      partnerAmount: b.partnerAmount || Number((b.fare * 0.9).toFixed(2)),
+      partnerAmount: b.partnerAmount ?? calculateCommissionSplit(b.fare).partnerAmount,
       status: b.status,
       estimatedDropoffTime: b.estimatedDropoffTime,
       actualDropoffTime: b.actualDropoffTime || (b.status === "completed" ? b.updatedAt : null),

@@ -1,11 +1,11 @@
-﻿import { NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import crypto from "crypto";
 import connectDb from "@/lib/db";
 import Booking from "@/models/booking.model";
 import User from "@/models/user.model";
 import Vehicle from "@/models/vehicle.model";
 import { auth } from "@/auth";
-import { calculateCommissionSplit } from "@/lib/commission";
+import { freezeVendorFare, vendorRupees } from "@/lib/vendorFareSettlement";
 import { sendPushToUser } from "@/lib/webPush";
 import { findEligibleCandidates } from "@/lib/driverMatchingEngine";
 import { withH3OfferReservation } from "@/lib/h3OfferReservation";
@@ -289,8 +289,7 @@ export async function POST(req: Request) {
     const referralDiscountAmount = breakdown.referralDiscount ?? 0;
     const calculatedFare = breakdown.totalFare;
     const userOutstanding = breakdown.cancellationDues ?? 0;
-    const rideFareOnly = Math.max(0, calculatedFare - userOutstanding);
-    const commissionSplit = calculateCommissionSplit(rideFareOnly);
+    const vendorFareSplit = freezeVendorFare(calculatedFare, breakdown);
 
     const estimatedDurationMin = quote.durationMinutes;
     const baseStartTime = parsedScheduledTime ? parsedScheduledTime.getTime() : Date.now();
@@ -367,8 +366,9 @@ export async function POST(req: Request) {
       routeDistanceKm: routeDistance,
       tripDurationMinutes: estimatedDurationMin,
       estimatedDropoffTime,
-      adminCommission: commissionSplit.adminCommission + userOutstanding,
-      partnerAmount: commissionSplit.partnerAmount,
+      adminCommission: vendorRupees(vendorFareSplit.commissionPaise),
+      partnerAmount: vendorRupees(vendorFareSplit.netPaise),
+      vendorFareSplit,
       userMobileNumber: effectiveUserMobile,
       driverMobileNumber: h3Offer ? nearestVendor.mobileNumber || "" : "",
       candidateDrivers: sortedCandidates.map((c) => c._id),

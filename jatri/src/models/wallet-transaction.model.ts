@@ -5,6 +5,7 @@ export type TransactionType = "credit" | "debit";
 export type CleanWalletType =
   | "RIDE_PAYMENT"
   | "COMMISSION"
+  | "RIDE_REMITTANCE"
   | "EARNING"
   | "REFUND"
   | "WITHDRAWAL"
@@ -26,6 +27,7 @@ export type TransactionCategory =
   | "ride_refund"
   | "partner_earning"
   | "commission_deduct"
+  | "ride_remittance"
   | "cash_collection"
   | "incentive"
   | "tip"
@@ -128,6 +130,7 @@ const WalletTransactionSchema = new Schema<IWalletTransaction>(
       enum: [
         "RIDE_PAYMENT",
         "COMMISSION",
+        "RIDE_REMITTANCE",
         "EARNING",
         "REFUND",
         "WITHDRAWAL",
@@ -154,6 +157,7 @@ const WalletTransactionSchema = new Schema<IWalletTransaction>(
         "ride_refund",
         "partner_earning",
         "commission_deduct",
+        "ride_remittance",
         "cash_collection",
         "incentive",
         "tip",

@@ -10,6 +10,7 @@ import WalletTransaction from "@/models/wallet-transaction.model";
 import Withdrawal from "@/models/withdrawal.model";
 import Booking from "@/models/booking.model";
 import { getOrCreateWallet } from "@/lib/walletLedger";
+import { calculateCommissionSplit } from "@/lib/commission";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function GET(req: NextRequest) {
@@ -47,9 +48,9 @@ export async function GET(req: NextRequest) {
       const commission =
         typeof ride.adminCommission === "number" && ride.adminCommission > 0
           ? ride.adminCommission
-          : Math.round(fare * 0.15);
+          : calculateCommissionSplit(fare).adminCommission;
       const estEarning =
-        typeof ride.partnerAmount === "number" && ride.partnerAmount > 0
+        typeof ride.partnerAmount === "number" && ride.partnerAmount >= 0
           ? ride.partnerAmount
           : Math.max(0, fare - commission);
       pendingEarnings += estEarning;
