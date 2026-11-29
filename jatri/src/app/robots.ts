@@ -1,7 +1,7 @@
-import { MetadataRoute } from "next";
+import type { MetadataRoute } from "next";
+import { PUBLIC_SITE_ORIGIN } from "@/lib/publicSite";
 
 export default function robots(): MetadataRoute.Robots {
-  const baseUrl = "https://ridenow-vehicle-booking-site.vercel.app";
 
   return {
     rules: [
@@ -20,6 +20,6 @@ export default function robots(): MetadataRoute.Robots {
         ],
       },
     ],
-    sitemap: `${baseUrl}/sitemap.xml`,
+    sitemap: `${PUBLIC_SITE_ORIGIN}/sitemap.xml`,
   };
 }
