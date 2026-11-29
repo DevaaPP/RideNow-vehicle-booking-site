@@ -88,8 +88,12 @@ export async function POST(req: Request) {
       bookingId: booking._id,
       paymentStatus: "paid",
       status: "confirmed",
-      adminCommission: payment?.platformRevenue || booking.adminCommission,
-      partnerAmount: payment?.driverEarnings || booking.partnerAmount,
+      adminCommission: booking.vendorFareSplit
+        ? (payment?.vendorCommission ?? booking.adminCommission)
+        : (payment?.platformRevenue || booking.adminCommission),
+      partnerAmount: booking.vendorFareSplit
+        ? (payment?.driverEarnings ?? booking.partnerAmount)
+        : (payment?.driverEarnings || booking.partnerAmount),
       isDuplicate: result.isDuplicate,
     });
   } catch (error: any) {

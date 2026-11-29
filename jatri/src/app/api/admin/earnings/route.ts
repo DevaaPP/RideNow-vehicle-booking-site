@@ -5,6 +5,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import connectDb from "@/lib/db";
 import Booking from "@/models/booking.model";
+import { vendorRupees } from "@/lib/vendorFareSettlement";
 
 
 export async function GET() {
@@ -28,7 +29,7 @@ export async function GET() {
     const bookings = await Booking.find({
       paymentStatus: "paid",
       createdAt: { $gte: sevenDaysAgo }
-    }).select("adminCommission createdAt");
+    }).select("adminCommission vendorFareSplit createdAt");
 
     const earningsMap: Record<string, number> = {};
 
@@ -43,7 +44,9 @@ export async function GET() {
         earningsMap[date] = 0;
       }
 
-      earningsMap[date] += b.adminCommission || 0;
+      earningsMap[date] += b.vendorFareSplit
+        ? vendorRupees(b.vendorFareSplit.commissionPaise + b.vendorFareSplit.riderBookingFeePaise)
+        : (b.adminCommission || 0);
     });
 
     const earnings = Object.entries(earningsMap).map(([date, earnings]) => ({

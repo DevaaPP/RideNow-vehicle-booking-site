@@ -8,6 +8,7 @@ import { calculateCommissionSplit } from "@/lib/commission";
 import { recoverCustomerOutstandingDues } from "@/lib/cancellationEngine";
 import { Types } from "mongoose";
 import logger from "@/lib/logger";
+import { postVendorFareSettlement } from "@/lib/postVendorFareSettlement";
 
 /**
  * Ride Payment Settlement Architecture:
@@ -48,6 +49,11 @@ export async function settleCompletedRidePayment(
     const booking = await Booking.findById(bookingId);
     if (!booking || !booking.driver) {
       return { success: false, settlementStatus: "skipped", error: "Booking or driver not found" };
+    }
+
+    if (booking.vendorFareSplit) {
+      await postVendorFareSettlement(bookingId);
+      return { success: true, settlementStatus: "success" };
     }
 
     const fare = Math.round(Number(booking.fare)) || 0;
@@ -160,7 +166,7 @@ export async function settleCompletedRidePayment(
       error: err?.message || String(err),
       stack: err?.stack,
     });
-    await Booking.findByIdAndUpdate(bookingId, {
+    await Booking.findOneAndUpdate({ _id: bookingId, settlementStatus: { $ne: "success" } }, {
       settlementStatus: "failed",
       settlementError: String(err?.message || err),
       settlementFailedAt: new Date(),
