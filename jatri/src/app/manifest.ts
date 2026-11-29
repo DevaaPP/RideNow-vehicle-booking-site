@@ -17,15 +17,10 @@ export default function manifest(): MetadataRoute.Manifest {
         purpose: "maskable",
       },
       {
-        src: "/logojatri.png",
+        src: "/icon-192.png",
         sizes: "192x192",
         type: "image/png",
         purpose: "any",
-      },
-      {
-        src: "/logo.webp",
-        sizes: "192x192",
-        type: "image/webp",
       },
     ],
   };
