@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { Users, User, UserPlus, Check, X, Phone, Plus } from "lucide-react";
+import { Users, User, UserPlus, Check, X } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
 interface FamilyRiderSelectorProps {

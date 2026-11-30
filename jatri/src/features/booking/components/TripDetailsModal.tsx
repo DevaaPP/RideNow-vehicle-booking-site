@@ -6,19 +6,10 @@ import AccessibleDialog from "@/shared/components/AccessibleDialog";
 import TripIssueReport from "@/features/rides/components/TripIssueReport";
 import {
   X,
-  Share2,
   Receipt,
   FileText,
   Star,
   ShieldCheck,
-  HelpCircle,
-  Car,
-  Clock,
-  MapPin,
-  CheckCircle2,
-  Heart,
-  ChevronRight,
-  IndianRupee,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 

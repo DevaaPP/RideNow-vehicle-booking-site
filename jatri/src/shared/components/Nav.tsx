@@ -7,7 +7,6 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   Menu,
   X,
-  LogOut,
   ChevronRight,
   ShieldCheck,
   Wallet,
@@ -16,7 +15,6 @@ import {
   FileText,
   Star,
   User as UserIcon,
-  Tag,
   Car,
   Loader2,
   Settings as SettingsIcon,

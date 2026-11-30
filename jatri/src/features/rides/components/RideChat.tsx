@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Send, CheckCheck, Clock, ChevronDown, Sparkles, X, Shield, Lock } from "lucide-react";
+import { Send, CheckCheck, ChevronDown, Sparkles, X, Shield, Lock } from "lucide-react";
 import axios from "axios";
 import { getSocket } from "@/lib/socket";
 

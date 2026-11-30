@@ -1,15 +1,14 @@
 "use client";
-import { Suspense } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { VEHICLE_ART_SRC } from "@/lib/vehiclePhotos";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  MapPin, Navigation, ShieldCheck,
+  MapPin,
   Bike, Car, Truck, Loader2, CheckCircle2,
-  XCircle, Clock, CreditCard, Banknote,
+  XCircle, Banknote,
   ArrowRight, ArrowLeft, RotateCcw, AlertCircle, Wallet,
-  Users, UserPlus, Share2, IndianRupee, Package
+  Package,
 } from "lucide-react";
 import { FlowSteps, bookingSteps } from "@/shared/components/FlowSteps";
 import { OptionalDetails } from "@/shared/components/OptionalDetails";

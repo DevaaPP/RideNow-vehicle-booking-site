@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback } from "react";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
-import { Navigation, ArrowRight, User, Car, Clock, ShieldCheck } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { getSocket } from "@/lib/socket";
 
 interface ActiveRideBannerProps {

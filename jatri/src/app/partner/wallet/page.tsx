@@ -13,10 +13,7 @@ import {
   AlertCircle,
   Loader2,
   Clock,
-  ShieldCheck,
   IndianRupee,
-  ChevronRight,
-  Percent,
 } from "lucide-react";
 import Link from "next/link";
 import Footer from "@/shared/components/Footer";

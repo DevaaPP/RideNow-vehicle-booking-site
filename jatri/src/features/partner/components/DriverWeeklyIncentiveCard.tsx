@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Trophy, Target, Sparkles, TrendingUp, CheckCircle2, ChevronRight, IndianRupee } from "lucide-react";
+import { Trophy, Target, Sparkles, CheckCircle2 } from "lucide-react";
 import axios from "axios";
 
 interface IncentiveTier {

@@ -6,15 +6,15 @@ import { AddressSearchCredit } from "@/shared/components/AddressSearchCredit";
 
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import {
-  ArrowLeft, ArrowRight, MapPin, Navigation,
-  Bike, Car, Truck, LocateFixed, Phone,
+  ArrowLeft, ArrowRight, MapPin,
+  Car, LocateFixed,
   CheckCircle2, ChevronRight, GraduationCap,
-  Plus, X, Users, Clock, Calendar,
-  Search, Edit2, Info, ChevronDown, ChevronUp,
-  UserPlus, Check, Package, Sparkles, SlidersHorizontal, AlertTriangle, Loader2,
-  Plane, Train, Building2, HeartPulse, AlertCircle, RotateCcw,
+  Plus, X,
+  ChevronDown, ChevronUp,
+  Package, Sparkles, AlertTriangle, Loader2,
+  AlertCircle,
   ArrowDownUp, Settings, FileText, GripVertical,
-  LogIn
+  LogIn,
 } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
@@ -42,7 +42,6 @@ import {
   VEHICLE_OPTIONS,
   VehicleType,
   ServiceMode,
-  recommendVehicle,
   RecommendationResult,
 } from "@/lib/vehicleConfig";
 import DriverPreferenceSelector from "@/features/booking/components/DriverPreferenceSelector";

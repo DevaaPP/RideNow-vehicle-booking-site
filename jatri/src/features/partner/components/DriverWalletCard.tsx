@@ -3,9 +3,6 @@
 import { useEffect, useState, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  Wallet,
-  ArrowDownLeft,
-  ArrowUpRight,
   Building2,
   CheckCircle2,
   AlertCircle,
@@ -13,10 +10,6 @@ import {
   TrendingUp,
   Percent,
   ChevronRight,
-  ShieldCheck,
-  IndianRupee,
-  Clock,
-  Car,
 } from "lucide-react";
 import Link from "next/link";
 import { isInfoOnlyWalletRow, isRideCommission, isRideRemittance, isWalletEarning, isWalletWithdrawal,

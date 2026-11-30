@@ -2,7 +2,7 @@
 
 import React from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Sparkles, Compass, Users, X, AlertTriangle } from "lucide-react";
+import { Sparkles, Compass, Users, X } from "lucide-react";
 
 interface NoWomenDriversModalProps {
   isOpen: boolean;

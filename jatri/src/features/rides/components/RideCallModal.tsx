@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, AnimatePresence } from "framer-motion";
-import { Mic, MicOff, Volume2, PhoneOff, PhoneCall } from "lucide-react";
+import { Mic, MicOff, PhoneOff, PhoneCall } from "lucide-react";
 
 interface RideCallModalProps {
   callState: "idle" | "calling" | "incoming" | "connected";

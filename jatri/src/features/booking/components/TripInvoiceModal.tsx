@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useRef } from "react";
-import { X, Printer, Download, CheckCircle2, ShieldCheck, Car } from "lucide-react";
+import { X, Printer, CheckCircle2 } from "lucide-react";
 import { motion } from "framer-motion";
 import { BookingDetailsData } from "./TripDetailsModal";
 

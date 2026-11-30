@@ -15,7 +15,6 @@ import {
   Car,
   Package,
   Clock,
-  IndianRupee,
 } from "lucide-react";
 import {
   VehicleType,

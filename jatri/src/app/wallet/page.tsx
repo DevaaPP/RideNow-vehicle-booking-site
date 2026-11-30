@@ -22,15 +22,11 @@ import {
   Plus,
   ShieldCheck,
   Zap,
-  CreditCard,
-  IndianRupee,
   Clock,
   Car,
   AlertCircle,
   Loader2,
   CheckCircle2,
-  TrendingUp,
-  ChevronRight,
 } from "lucide-react";
 
 const PRESET_AMOUNTS = [100, 250, 500, 1000, 2000];

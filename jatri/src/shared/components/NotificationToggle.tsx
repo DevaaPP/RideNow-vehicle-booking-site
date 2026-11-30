@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, BellOff, BellRing, Loader2 } from "lucide-react";
+import { Bell, BellRing, Loader2 } from "lucide-react";
 import { usePushNotifications } from "@/shared/hooks/usePushNotifications";
 import { useState, useEffect } from "react";
 import { useSelector } from "react-redux";

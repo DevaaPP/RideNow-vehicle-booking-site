@@ -5,12 +5,8 @@ import {
   IndianRupee,
   CheckCircle2,
   Banknote,
-  CreditCard,
   X,
   ArrowRight,
-  ShieldCheck,
-  User,
-  Wallet,
 } from "lucide-react";
 import AccessibleDialog from "@/shared/components/AccessibleDialog";
 import VendorFareBreakdown from "@/features/partner/components/VendorFareBreakdown";
