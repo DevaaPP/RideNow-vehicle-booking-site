@@ -10,8 +10,8 @@ import {
   CheckCircle2, KeyRound, ArrowRight,
   MapPin, Navigation, MessageCircle,
   AlertCircle, XCircle, AlertTriangle,
-  Mic, MicOff, Volume2, PhoneOff, PhoneCall, Siren,
-  ExternalLink
+  PhoneOff, PhoneCall, Siren,
+  ExternalLink,
 } from "lucide-react";
 import { HomeIcon } from "@/shared/components/icons/AppIcons";
 import Link from "next/link";

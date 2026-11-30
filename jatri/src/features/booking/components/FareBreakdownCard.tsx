@@ -1,7 +1,6 @@
 "use client";
 
-import { motion } from "framer-motion";
-import { IndianRupee, ShieldCheck, GraduationCap, Info, Gift } from "lucide-react";
+import { IndianRupee, ShieldCheck, GraduationCap, Gift } from "lucide-react";
 
 interface FareBreakdownCardProps {
   vehicle: string;

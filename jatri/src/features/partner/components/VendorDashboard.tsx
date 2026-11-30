@@ -3,7 +3,6 @@
 import { motion } from "framer-motion";
 import {
   Check,
-  Lock,
   ArrowRight,
   Clock,
   IndianRupee,
@@ -15,15 +14,11 @@ import {
   Loader2,
   Navigation,
   CheckCircle2,
-  TrendingUp,
-  Calendar,
   Shield,
   Car,
   FileText,
   Landmark,
   RefreshCw,
-  Zap,
-  Radio,
   Truck,
   Bike,
   Camera,

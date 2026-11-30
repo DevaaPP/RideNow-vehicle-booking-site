@@ -27,8 +27,6 @@ import {
   Trash2,
   Loader2,
   AlertCircle,
-  Plus,
-  Bell,
   CheckCircle2,
 } from "lucide-react";
 import RiderPageHead from "@/features/rider/components/RiderPageHead";
@@ -37,7 +35,7 @@ import Footer from "@/shared/components/Footer";
 import AuthModal from "@/features/auth/components/AuthModal";
 import { useTheme, Theme } from "@/context/ThemeContext";
 import AccessibleDialog from "@/shared/components/AccessibleDialog";
-import { useTranslation, Language, SUPPORTED_LANGUAGES } from "@/context/LanguageContext";
+import { useTranslation, SUPPORTED_LANGUAGES } from "@/context/LanguageContext";
 import { usePushNotifications } from "@/shared/hooks/usePushNotifications";
 import { performFastSignOut } from "@/lib/authLogout";
 import { useSignOut } from "@/shared/hooks/useSignOut";

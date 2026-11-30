@@ -7,7 +7,6 @@ import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import {
   IndianRupee,
-  Loader2,
   Car,
   Bike,
   Truck,

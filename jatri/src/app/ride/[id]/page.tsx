@@ -5,10 +5,10 @@
 import nextDynamic from "next/dynamic";
 import {
   Phone, Car, User2, ChevronUp, ArrowLeft,
-  Star, MessageCircle, Clock, Zap,
-  IndianRupee, XCircle, AlertCircle, AlertTriangle,
-  CheckCircle2, Mic, MicOff, Volume2, PhoneOff,
-  ShieldCheck, Siren, PhoneCall, Share2, Navigation, KeyRound
+  Star, MessageCircle, Clock,
+  IndianRupee, AlertCircle, AlertTriangle,
+  CheckCircle2, PhoneOff,
+  ShieldCheck, Siren, PhoneCall, Share2, Navigation, KeyRound,
 } from "lucide-react";
 import { HomeIcon } from "@/shared/components/icons/AppIcons";
 import Link from "next/link";
